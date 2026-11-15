@@ -183,6 +183,11 @@ public sealed class ContentDownloadService : Service
 
         try
         {
+            if (!string.IsNullOrEmpty(build.EngineVersion))
+            {
+                MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion);
+            }
+
             var targetZip = await aczClient.DownloadManifestBuildAsync(
                 build,
                 serverAddress,

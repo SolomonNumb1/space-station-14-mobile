@@ -16,6 +16,7 @@ namespace Content.Android
     [Activity(
         Label = "Space Station 14",
         MainLauncher = false,
+        Process = ":game",
         Exported = true,
         Icon = "@mipmap/ic_launcher",
         RoundIcon = "@mipmap/ic_launcher_round",
@@ -480,7 +481,7 @@ namespace Content.Android
 
                 try
                 {
-                    System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=8m");
+                    System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep,nursery-size=16m");
                 }
                 catch { }
 
@@ -498,7 +499,129 @@ namespace Content.Android
         public static string? LaunchToken;
         public static string? LaunchUserId;
         public static string? LaunchPubKey;
+        public static string? LaunchEngineVersion;
+        public static string? LaunchEngineCluster;
         public static readonly System.Collections.Generic.Dictionary<string, string> LaunchBuildCVars = new();
+
+        public static string? DetectEngineCluster(string? engineVersion)
+        {
+            if (string.IsNullOrEmpty(engineVersion))
+                return null;
+
+            if (engineVersion.StartsWith("274.") || engineVersion.StartsWith("275.") || engineVersion.StartsWith("276.") || engineVersion.StartsWith("277.") || engineVersion.StartsWith("278."))
+                return "276";
+
+            if (engineVersion.StartsWith("286.") || engineVersion.StartsWith("288.") || engineVersion.StartsWith("289."))
+                return "289";
+
+            if (engineVersion.StartsWith("264.") || engineVersion.StartsWith("266.") || engineVersion.StartsWith("267.") || engineVersion.StartsWith("268.") || engineVersion.StartsWith("270.") || engineVersion.StartsWith("272."))
+                return "264";
+
+            return null; // Modern cluster (290-296+), bundled in APK
+        }
+
+        public static void EnsureEngineInstalled(string? filesDir, string? engineVersion)
+        {
+            if (string.IsNullOrEmpty(filesDir))
+                filesDir = "/data/data/io.spacestation14.android/files";
+
+            var cluster = DetectEngineCluster(engineVersion);
+            if (string.IsNullOrEmpty(cluster))
+                return;
+
+            var engineDir = Path.Combine(filesDir, "engines", cluster);
+            var clientDll = Path.Combine(engineDir, "Robust.Client.dll");
+            var sharedDll = Path.Combine(engineDir, "Robust.Shared.dll");
+
+            if (File.Exists(clientDll) && File.Exists(sharedDll))
+                return;
+
+            try
+            {
+                Directory.CreateDirectory(engineDir);
+                var assembly = typeof(MainActivity).Assembly;
+
+                string? foundResource = null;
+                foreach (var name in assembly.GetManifestResourceNames())
+                {
+                    if (name.EndsWith($"Robust.Android.{cluster}.zip", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foundResource = name;
+                        break;
+                    }
+                }
+
+                if (foundResource != null)
+                {
+                    using var stream = assembly.GetManifestResourceStream(foundResource);
+                    if (stream != null)
+                    {
+                        using var archive = new System.IO.Compression.ZipArchive(stream);
+                        archive.ExtractToDirectory(engineDir, overwriteFiles: true);
+                        global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Extracted embedded engine cluster '{cluster}' to {engineDir}");
+                        return;
+                    }
+                }
+
+                global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Embedded engine '{cluster}' not found in resources.");
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Error("SS14_LOG", $"[DynamicEngine] Failed extracting engine cluster '{cluster}': {ex}");
+            }
+        }
+
+        public static (Assembly shared, Assembly client) LoadEngineAssemblies(string filesDir, string? engineVersion)
+        {
+            var cluster = DetectEngineCluster(engineVersion);
+            if (!string.IsNullOrEmpty(cluster))
+            {
+                EnsureEngineInstalled(filesDir, engineVersion);
+
+                var engineDir = Path.Combine(filesDir, "engines", cluster);
+                var sharedPath = Path.Combine(engineDir, "Robust.Shared.dll");
+                var clientPath = Path.Combine(engineDir, "Robust.Client.dll");
+
+                if (File.Exists(sharedPath) && File.Exists(clientPath))
+                {
+                    global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Loading custom engine cluster '{cluster}' for version '{engineVersion}' from {engineDir}");
+
+                    AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+                    {
+                        var asmName = new AssemblyName(args.Name).Name;
+                        if (!string.IsNullOrEmpty(asmName))
+                        {
+                            var dllPath = Path.Combine(engineDir, $"{asmName}.dll");
+                            if (File.Exists(dllPath))
+                            {
+                                try
+                                {
+                                    return Assembly.LoadFrom(dllPath);
+                                }
+                                catch (Exception ex)
+                                {
+                                    global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Error loading dependency {asmName} from {dllPath}: {ex.Message}");
+                                }
+                            }
+                        }
+                        return null;
+                    };
+
+                    var loadedShared = Assembly.LoadFrom(sharedPath);
+                    var loadedClient = Assembly.LoadFrom(clientPath);
+                    return (loadedShared, loadedClient);
+                }
+                else
+                {
+                    global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Cluster '{cluster}' requested for '{engineVersion}', but not found in {engineDir}. Falling back to bundled APK engine.");
+                }
+            }
+
+            global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Using bundled APK engine for version '{engineVersion ?? "bundled"}'");
+            var bundledShared = Assembly.Load("Robust.Shared");
+            var bundledClient = Assembly.Load("Robust.Client");
+            return (bundledShared, bundledClient);
+        }
 
         private static void EnsureResourcesExtracted(string? filesDir)
         {
@@ -547,7 +670,7 @@ namespace Content.Android
         {
             try
             {
-                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=8m");
+                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep,nursery-size=16m");
             }
             catch { }
 
@@ -570,6 +693,8 @@ namespace Content.Android
                 LaunchToken = Intent?.GetStringExtra("token") ?? LaunchToken;
                 LaunchUserId = Intent?.GetStringExtra("userid") ?? LaunchUserId;
                 LaunchPubKey = Intent?.GetStringExtra("pubkey") ?? LaunchPubKey;
+                LaunchEngineVersion = Intent?.GetStringExtra("engine_version") ?? LaunchEngineVersion;
+                LaunchEngineCluster = Intent?.GetStringExtra("engine_cluster") ?? LaunchEngineCluster;
 
                 LaunchBuildCVars.Clear();
                 if (Intent?.Extras != null)
@@ -590,9 +715,6 @@ namespace Content.Android
                         }
                     }
                 }
-
-                Assembly.Load("Robust.Shared");
-                Assembly.Load("Robust.Client");
             }
             catch (Exception ex)
             {
@@ -938,9 +1060,8 @@ namespace Content.Android
                     global::Android.Util.Log.Error("SS14_LOG", $"Failed to redirect console: {ex}");
                 }
 
-                var robustShared = Assembly.Load("Robust.Shared");
+                var (robustShared, robustClient) = LoadEngineAssemblies(filesDir, LaunchEngineVersion);
                 if (robustShared == null) throw new Exception("robustShared assembly is null");
-                var robustClient = Assembly.Load("Robust.Client");
                 if (robustClient == null) throw new Exception("robustClient assembly is null");
 
                 var programSharedType = robustShared.GetType("Robust.Shared.ProgramShared");

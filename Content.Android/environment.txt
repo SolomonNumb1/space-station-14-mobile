@@ -1,1 +1,1 @@
-MONO_GC_PARAMS=major=marksweep-conc,nursery-size=8m
+MONO_GC_PARAMS=major=marksweep,nursery-size=16m

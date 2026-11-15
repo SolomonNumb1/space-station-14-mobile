@@ -2485,6 +2485,12 @@ public sealed class LauncherActivity : Activity
             {
                 intent.PutExtra("engine_version", build.EngineVersion);
                 intent.PutExtra("cvar_build_engine_version", build.EngineVersion);
+                var cluster = MainActivity.DetectEngineCluster(build.EngineVersion);
+                if (!string.IsNullOrEmpty(cluster))
+                {
+                    intent.PutExtra("engine_cluster", cluster);
+                    MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion);
+                }
             }
             if (!string.IsNullOrEmpty(build.ManifestHash)) intent.PutExtra("cvar_build_manifest_hash", build.ManifestHash);
             if (!string.IsNullOrEmpty(build.ForkId)) intent.PutExtra("cvar_build_fork_id", build.ForkId);

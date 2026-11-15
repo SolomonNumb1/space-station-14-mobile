@@ -18,10 +18,12 @@
     <TrimMode>None</TrimMode>
     <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
     <RunAOTCompilation>true</RunAOTCompilation>
-    <UseInterpreter>false</UseInterpreter>
+    <UseInterpreter>true</UseInterpreter>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <ExcludeSatelliteAssemblies>true</ExcludeSatelliteAssemblies>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('D:\Android\Sdk')">D:\Android\Sdk</AndroidSdkDirectory>
+    <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == '' and Exists('D:\Android\Sdk\ndk\26.1.10909125')">D:\Android\Sdk\ndk\26.1.10909125</AndroidNdkDirectory>
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('C:\Program Files\Java\jdk-21.0.10')">C:\Program Files\Java\jdk-21.0.10</JavaSdkDirectory>
   </PropertyGroup>
 
@@ -80,6 +82,9 @@
   <ItemGroup>
     <EmbeddedResource Include="resources.zip" />
     <EmbeddedResource Include="logo-long.png" />
+    <EmbeddedResource Include="Robust.Android.264.zip" />
+    <EmbeddedResource Include="Robust.Android.276.zip" />
+    <EmbeddedResource Include="Robust.Android.289.zip" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6893,6 +6893,71 @@ index 0000000..fb17514
 +public sealed class ValidatePrototypeIdAttribute<T> : Attribute where T : IPrototype
 +{
 +}
+diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
+index 8675fff..52cc156 100644
+--- a/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
++++ b/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Concurrent;
+ using System.Collections.Generic;
+ using System.Linq;
+@@ -142,7 +142,7 @@ public partial class SerializationManager
+                 typeParam,
+                 parentParam,
+                 childParam,
+-                contextParam).Compile();
++                contextParam).Compile(OperatingSystem.IsAndroid());
+         }, (node, this));
+     }
+ 
+diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
+index b563cac..87cf4fa 100644
+--- a/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
++++ b/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Concurrent;
+ using System.Collections.Frozen;
+ using System.Linq.Expressions;
+@@ -64,7 +64,7 @@ public sealed partial class SerializationManager
+                 sourceParam,
+                 targetParam,
+                 hookCtxParam,
+-                contextParam).Compile();
++                contextParam).Compile(OperatingSystem.IsAndroid());
+         }, this);
+     }
+ 
+@@ -139,7 +139,7 @@ public sealed partial class SerializationManager
+                 targetParam,
+                 hookCtxParam,
+                 contextParam)
+-                .Compile();
++                .Compile(OperatingSystem.IsAndroid());
+         }
+ 
+         var type = typeof(T);
+@@ -186,7 +186,7 @@ public sealed partial class SerializationManager
+                     Expression.Constant(false)), typeof(object)),
+                 sourceParam,
+                 hookCtxParam,
+-                contextParam).Compile();
++                contextParam).Compile(OperatingSystem.IsAndroid());
+         }, this);
+     }
+ 
+@@ -268,7 +268,7 @@ public sealed partial class SerializationManager
+                     Expression.Convert(call, actualType),
+                     sourceParam,
+                     hookCtxParam,
+-                    contextParam).Compile();
++                    contextParam).Compile(OperatingSystem.IsAndroid());
+             }, this);
+     }
+ 
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs
 index eeefefe..d8d584c 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs
@@ -6974,7 +7039,7 @@ index eeefefe..d8d584c 100644
      }
  }
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
-index b2b5d27..fece0b8 100644
+index b2b5d27..a5d6e65 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
 @@ -1,4 +1,4 @@
@@ -7007,6 +7072,24 @@ index b2b5d27..fece0b8 100644
  
                                  var valObj = instanceProvider == null ? definition.InstantiateObj() : instanceProvider.Invoke()!;
                                  definition.PopulateObj(ref valObj, mapping, this, hookCtx, context);
+@@ -1104,7 +1120,7 @@ namespace Robust.Shared.Serialization.Manager
+                     call,
+                     nodeParam,
+                     hookCtxParam,
+-                    contextParam).Compile();
++                    contextParam).Compile(OperatingSystem.IsAndroid());
+             }, this);
+         }
+ 
+@@ -1342,7 +1358,7 @@ namespace Robust.Shared.Serialization.Manager
+                 hookCtxParam,
+                 contextParam,
+                 instantiatorParam)
+-                .Compile();
++                .Compile(OperatingSystem.IsAndroid());
+         }
+ 
+         private ISerializationManager.InstantiationDelegate<T>? UnwrapInstantiationDelegate<T>(
 @@ -1443,7 +1459,12 @@ namespace Robust.Shared.Serialization.Manager
              where TValue : ISerializationGenerated<TValue>
          {
@@ -7021,6 +7104,34 @@ index b2b5d27..fece0b8 100644
  
              var instance = instanceProvider();
  
+diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
+index c4f95c0..71aea0c 100644
+--- a/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
++++ b/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Concurrent;
+ using System.Collections.Frozen;
+ using System.Globalization;
+@@ -56,7 +56,7 @@ public sealed partial class SerializationManager
+                 call,
+                 valueParam,
+                 alwaysWrite,
+-                contextParam).Compile();
++                contextParam).Compile(OperatingSystem.IsAndroid());
+         }, this);
+     }
+ 
+@@ -206,7 +206,7 @@ public sealed partial class SerializationManager
+                 call,
+                 objParam,
+                 alwaysWriteParam,
+-                contextParam).Compile();
++                contextParam).Compile(OperatingSystem.IsAndroid());
+         }
+ 
+         var type = typeof(T);
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.cs b/Robust.Shared/Serialization/Manager/SerializationManager.cs
 index 151805d..680038d 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.cs
@@ -7830,6 +7941,25 @@ index 328e021..13a9d2f 100644
      private static extern int nanosleep(timespec* req, timespec* rem);
  
      private struct timespec
+diff --git a/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs b/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
+index 0d3a182..22ec551 100644
+--- a/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
++++ b/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Linq;
+@@ -552,7 +552,7 @@ internal sealed class ToolshedCommandImplementor
+         else if (returnType.IsValueType)
+             partialShim = Expression.Convert(partialShim, typeof(object)); // Have to box primitives.
+ 
+-        return Expression.Lambda<Func<CommandInvocationArguments, object?>>(partialShim, args).Compile();
++        return Expression.Lambda<Func<CommandInvocationArguments, object?>>(partialShim, args).Compile(OperatingSystem.IsAndroid());
+     }
+ 
+     private Expression GetParamExpr(ParameterInfo param, Type? pipedType, ParameterExpression args)
 diff --git a/Robust.Shared/Utility/ResPath.cs b/Robust.Shared/Utility/ResPath.cs
 index 1dc2126..f761352 100644
 --- a/Robust.Shared/Utility/ResPath.cs
