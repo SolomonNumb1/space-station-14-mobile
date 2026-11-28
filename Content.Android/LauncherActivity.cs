@@ -1451,37 +1451,81 @@ public sealed class LauncherActivity : Activity
         };
         root.AddView(contentHost);
 
-        // --- TAB 1: Interactive Layout Editor ---
-        var layoutTab = new ScrollView(this) { FillViewport = true };
-        var layoutCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        layoutTab.AddView(layoutCol);
-
-        var previewCanvas = new HudPreviewCanvas(this, state);
-        layoutCol.AddView(previewCanvas);
-
-        var selectedBar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        selectedBar.Background = LauncherTheme.CreateBox(LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
-        selectedBar.SetGravity(GravityFlags.CenterVertical);
-        selectedBar.SetPadding((int)(10 * density), (int)(6 * density), (int)(10 * density), (int)(6 * density));
-        selectedBar.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        // --- TAB 1: Interactive Layout Editor (2-column split: canvas left, inspector/tools right) ---
+        var layoutTab = new LinearLayout(this)
         {
-            TopMargin = (int)(6 * density)
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
         };
+
+        var previewCanvas = new HudPreviewCanvas(this, state)
+        {
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1.55f)
+            {
+                RightMargin = LauncherTheme.Dp(8)
+            }
+        };
+        layoutTab.AddView(previewCanvas);
+
+        var sideScroll = new ScrollView(this)
+        {
+            FillViewport = true,
+            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 0.85f)
+        };
+        var sideCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        sideScroll.AddView(sideCol);
+        layoutTab.AddView(sideScroll);
+
+        var selectedCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        selectedCard.Background = LauncherTheme.CreateBox(LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
+        selectedCard.SetPadding((int)(10 * density), (int)(7 * density), (int)(10 * density), (int)(7 * density));
+        selectedCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(6 * density)
+        };
+        selectedCard.AddView(LauncherUiHelper.CreateSectionTitle(this, "Selected Control", 0, 2));
 
         var selectedInfoTv = new TextView(this)
         {
             TextSize = 11,
-            Typeface = Typeface.DefaultBold,
-            LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
+            Typeface = Typeface.DefaultBold
         };
-        selectedInfoTv.SetTextColor(LauncherTheme.NanoGold);
-        selectedBar.AddView(selectedInfoTv);
+        selectedInfoTv.SetTextColor(LauncherTheme.Foreground);
+        selectedCard.AddView(selectedInfoTv);
+        sideCol.AddView(selectedCard);
 
-        var snapBtn = LauncherUiHelper.CreateButton(this, "Snap: ON", LauncherTheme.ControlHigh, Color.White, null, 10f, true, 26, 3f);
-        snapBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, LauncherTheme.Dp(26))
+        var editRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        editRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
-            RightMargin = LauncherTheme.Dp(6)
+            BottomMargin = (int)(5 * density)
         };
+        var selEditBtn = LauncherUiHelper.CreateButton(this, "Edit", LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
+        var selToggleBtn = LauncherUiHelper.CreateButton(this, "Hide", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        selEditBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1.1f) { RightMargin = LauncherTheme.Dp(5) };
+        selToggleBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 0.9f);
+        editRow.AddView(selEditBtn);
+        editRow.AddView(selToggleBtn);
+        sideCol.AddView(editRow);
+
+        var sizeRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        sizeRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(5 * density)
+        };
+        var selMinusBtn = LauncherUiHelper.CreateButton(this, "Size -", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        var selPlusBtn = LauncherUiHelper.CreateButton(this, "Size +", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        selMinusBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f) { RightMargin = LauncherTheme.Dp(5) };
+        selPlusBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f);
+        sizeRow.AddView(selMinusBtn);
+        sizeRow.AddView(selPlusBtn);
+        sideCol.AddView(sizeRow);
+
+        var utilRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        utilRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(5 * density)
+        };
+        var snapBtn = LauncherUiHelper.CreateButton(this, "Snap: ON", LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
         snapBtn.Click += (_, _) =>
         {
             previewCanvas.SnapToGrid = !previewCanvas.SnapToGrid;
@@ -1490,51 +1534,26 @@ public sealed class LauncherActivity : Activity
             snapBtn.SetTextColor(previewCanvas.SnapToGrid ? Color.White : LauncherTheme.SubText);
             previewCanvas.Invalidate();
         };
-        selectedBar.AddView(snapBtn);
+        var quickResetPosBtn = LauncherUiHelper.CreateButton(this, "Reset", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 10.5f, false, 30, 3f);
+        snapBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1.1f) { RightMargin = LauncherTheme.Dp(5) };
+        quickResetPosBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 0.9f);
+        utilRow.AddView(snapBtn);
+        utilRow.AddView(quickResetPosBtn);
+        sideCol.AddView(utilRow);
 
-        var quickResetPosBtn = LauncherUiHelper.CreateButton(this, "Reset Layout", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10f, false, 26, 3f);
-        selectedBar.AddView(quickResetPosBtn);
-        layoutCol.AddView(selectedBar);
-
-        var quickActionsRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        quickActionsRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        var quickAddBtn = LauncherUiHelper.CreateButton(this, "+ Add Custom Button", LauncherTheme.ControlMid, LauncherTheme.NanoGold, LauncherTheme.AccentBorder, 10.5f, true, 32, 3f);
+        quickAddBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, LauncherTheme.Dp(32))
         {
-            TopMargin = (int)(6 * density)
+            BottomMargin = (int)(6 * density)
         };
-
-        var selEditBtn = LauncherUiHelper.CreateButton(this, "Edit Selected", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, true, 30, 3f);
-        var selToggleBtn = LauncherUiHelper.CreateButton(this, "Hide", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
-        var selMinusBtn = LauncherUiHelper.CreateButton(this, "Size -", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
-        var selPlusBtn = LauncherUiHelper.CreateButton(this, "Size +", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
-        var quickAddBtn = LauncherUiHelper.CreateButton(this, "+ Add", LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
-
-        foreach (var (qb, w, mr) in new[]
-        {
-            (selEditBtn, 1.3f, 4),
-            (selToggleBtn, 0.8f, 4),
-            (selMinusBtn, 0.8f, 4),
-            (selPlusBtn, 0.8f, 4),
-            (quickAddBtn, 1.0f, 0)
-        })
-        {
-            qb.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), w)
-            {
-                RightMargin = LauncherTheme.Dp(mr)
-            };
-            quickActionsRow.AddView(qb);
-        }
-        layoutCol.AddView(quickActionsRow);
+        sideCol.AddView(quickAddBtn);
 
         var layoutTip = LauncherUiHelper.CreateBodyText(
             this,
-            "Drag joystick or any button directly on the preview. Faint boxes mark in-game HUD/chat safe zones.",
-            10f,
+            "Drag stick or buttons on the canvas. Dashed boxes mark in-game HUD/chat safe zones.",
+            9.5f,
             LauncherTheme.SubText);
-        layoutTip.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        {
-            TopMargin = (int)(6 * density)
-        };
-        layoutCol.AddView(layoutTip);
+        sideCol.AddView(layoutTip);
 
         // --- TAB 2: Buttons & Keys List ---
         var buttonsTab = new ScrollView(this) { FillViewport = true, Visibility = ViewStates.Gone };

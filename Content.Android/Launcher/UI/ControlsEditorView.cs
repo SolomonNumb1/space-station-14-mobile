@@ -453,19 +453,24 @@ public sealed class HudPreviewCanvas : View
     protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
     {
         var w = MeasureSpec.GetSize(widthMeasureSpec);
+        var hMode = MeasureSpec.GetMode(heightMeasureSpec);
+        var hSize = MeasureSpec.GetSize(heightMeasureSpec);
+        if (hMode == MeasureSpecMode.Exactly && hSize > 0)
+        {
+            SetMeasuredDimension(w, hSize);
+            return;
+        }
         var aspect = _state.ViewportSize.Y / Math.Max(1f, _state.ViewportSize.X);
         var desiredH = (int)MathF.Round(w * aspect);
-        var maxH = MeasureSpec.GetMode(heightMeasureSpec) == MeasureSpecMode.AtMost
-            ? MeasureSpec.GetSize(heightMeasureSpec)
-            : LauncherTheme.Dp(260);
-        if (desiredH > maxH && maxH > 0)
+        var maxH = (hMode == MeasureSpecMode.AtMost && hSize > 0) ? hSize : LauncherTheme.Dp(260);
+        if (desiredH > maxH)
             desiredH = maxH;
-        SetMeasuredDimension(w, Math.Max(desiredH, LauncherTheme.Dp(160)));
+        SetMeasuredDimension(w, Math.Max(desiredH, LauncherTheme.Dp(150)));
     }
 
     private RectF GetStageRect()
     {
-        var pad = LauncherTheme.Dp(6);
+        var pad = LauncherTheme.Dp(8);
         var availW = Math.Max(10f, Width - pad * 2f);
         var availH = Math.Max(10f, Height - pad * 2f);
         var vpAspect = _state.ViewportSize.X / Math.Max(1f, _state.ViewportSize.Y);

@@ -4605,10 +4605,10 @@ index 000000000..655ed9eee
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/PojavActionButton.cs b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
 new file mode 100644
-index 000000000..4f00e0ab6
+index 000000000..cc2a5f810
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,383 @@
 +using System;
 +using System.Numerics;
 +using Robust.Client.Graphics;
@@ -4693,14 +4693,23 @@ index 000000000..4f00e0ab6
 +            Text = text,
 +            HorizontalAlignment = HAlignment.Center,
 +            VerticalAlignment = VAlignment.Center,
++            Align = Label.AlignMode.Center,
++            VAlign = Label.VAlignMode.Center,
 +            FontColorOverride = Color.White,
 +            MouseFilter = MouseFilterMode.Ignore
 +        };
 +        AddChild(_label);
 +    }
 +
++    protected override Vector2 MeasureOverride(Vector2 availableSize)
++    {
++        _label.Measure(availableSize);
++        return base.MeasureOverride(availableSize);
++    }
++
 +    protected override Vector2 ArrangeOverride(Vector2 finalSize)
 +    {
++        _label.Measure(finalSize);
 +        _label.Arrange(new UIBox2(Vector2.Zero, finalSize));
 +        return finalSize;
 +    }
@@ -4943,8 +4952,12 @@ index 000000000..4f00e0ab6
 +    {
 +        base.Draw(handle);
 +
-+        var center = Size / 2f;
-+        var radius = MathF.Min(Size.X, Size.Y) / 2f - 1.5f;
++        var s = UIScale;
++        var pixelSize = (Vector2)PixelSize;
++        var center = pixelSize / 2f;
++        var radius = MathF.Min(pixelSize.X, pixelSize.Y) / 2f - 1.5f * s;
++        if (radius <= 0f)
++            return;
 +        var active = _isPressed || IsToggled;
 +
 +        var bg = active
@@ -4955,7 +4968,7 @@ index 000000000..4f00e0ab6
 +            ? new Color(255, 215, 0, 240)
 +            : (active ? Color.White : new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.65f));
 +
-+        var drawRadius = active ? (radius - 1f) : radius;
++        var drawRadius = active ? MathF.Max(1f, radius - 1f * s) : radius;
 +
 +        handle.DrawCircle(center, drawRadius, bg, true);
 +        handle.DrawCircle(center, drawRadius, border, false);
@@ -4968,23 +4981,23 @@ index 000000000..4f00e0ab6
 +        if (IsToggle && IsToggled)
 +        {
 +            var badgePos = center + new Vector2(radius * 0.6f, -radius * 0.6f);
-+            handle.DrawCircle(badgePos, 4f, Color.White, true);
-+            handle.DrawCircle(badgePos, 2.5f, new Color(46, 204, 113), true);
++            handle.DrawCircle(badgePos, 4f * s, Color.White, true);
++            handle.DrawCircle(badgePos, 2.5f * s, new Color(46, 204, 113), true);
 +        }
 +
 +        if (IsEditMode)
 +        {
-+            var box = UIBox2.FromDimensions(Vector2.Zero, Size);
++            var box = UIBox2.FromDimensions(Vector2.Zero, pixelSize);
 +            handle.DrawRect(box, new Color(255, 215, 0, 140), false);
 +        }
 +    }
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
 new file mode 100644
-index 000000000..cf0d6ed3d
+index 000000000..28016dfe2
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,320 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Numerics;
@@ -5242,13 +5255,18 @@ index 000000000..cf0d6ed3d
 +    {
 +        base.Draw(handle);
 +
-+        var center = Size / 2f;
++        var s = UIScale;
++        var pixelSize = (Vector2)PixelSize;
++        var center = pixelSize / 2f;
++        var radius = Radius * s;
++        var knobRadius = KnobRadius * s;
++        var knobOffset = _knobOffset * s;
 +
-+        handle.DrawCircle(center, Radius, new Color(15, 15, 15, 150), true);
++        handle.DrawCircle(center, radius, new Color(15, 15, 15, 150), true);
 +        var baseBorder = IsEditMode ? new Color(255, 215, 0, 240) : new Color(240, 240, 240, 200);
-+        handle.DrawCircle(center, Radius, baseBorder, false);
++        handle.DrawCircle(center, radius, baseBorder, false);
 +
-+        handle.DrawCircle(center, Radius * 0.55f, new Color(255, 255, 255, 25), false);
++        handle.DrawCircle(center, radius * 0.55f, new Color(255, 255, 255, 25), false);
 +
 +        var wActive = _activeKeys.Contains(Keyboard.Key.W);
 +        var sActive = _activeKeys.Contains(Keyboard.Key.S);
@@ -5258,11 +5276,11 @@ index 000000000..cf0d6ed3d
 +        var activeColor = new Color(255, 225, 60, 255);
 +        var inactiveColor = new Color(255, 255, 255, 140);
 +
-+        var dotRadius = Radius - 10f;
-+        handle.DrawCircle(center + new Vector2(0, -dotRadius), wActive ? 6.5f : 4f, wActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(0, dotRadius), sActive ? 6.5f : 4f, sActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-dotRadius, 0), aActive ? 6.5f : 4f, aActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(dotRadius, 0), dActive ? 6.5f : 4f, dActive ? activeColor : inactiveColor, true);
++        var dotRadius = radius - 10f * s;
++        handle.DrawCircle(center + new Vector2(0, -dotRadius), (wActive ? 6.5f : 4f) * s, wActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(0, dotRadius), (sActive ? 6.5f : 4f) * s, sActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(-dotRadius, 0), (aActive ? 6.5f : 4f) * s, aActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(dotRadius, 0), (dActive ? 6.5f : 4f) * s, dActive ? activeColor : inactiveColor, true);
 +
 +        var diagOffset = dotRadius * 0.7071f;
 +        var wdActive = wActive && dActive;
@@ -5270,32 +5288,32 @@ index 000000000..cf0d6ed3d
 +        var sdActive = sActive && dActive;
 +        var saActive = sActive && aActive;
 +
-+        handle.DrawCircle(center + new Vector2(diagOffset, -diagOffset), wdActive ? 6.5f : 3f, wdActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-diagOffset, -diagOffset), waActive ? 6.5f : 3f, waActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(diagOffset, diagOffset), sdActive ? 6.5f : 3f, sdActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-diagOffset, diagOffset), saActive ? 6.5f : 3f, saActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(diagOffset, -diagOffset), (wdActive ? 6.5f : 3f) * s, wdActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(-diagOffset, -diagOffset), (waActive ? 6.5f : 3f) * s, waActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(diagOffset, diagOffset), (sdActive ? 6.5f : 3f) * s, sdActive ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(-diagOffset, diagOffset), (saActive ? 6.5f : 3f) * s, saActive ? activeColor : inactiveColor, true);
 +
-+        handle.DrawCircle(center, 5f, new Color(255, 255, 255, 90), true);
++        handle.DrawCircle(center, 5f * s, new Color(255, 255, 255, 90), true);
 +
-+        if (_isPressed && _knobOffset.LengthSquared() > 9f)
++        if (_isPressed && knobOffset.LengthSquared() > 9f * s * s)
 +        {
-+            handle.DrawLine(center, center + _knobOffset, new Color(255, 255, 255, 140));
++            handle.DrawLine(center, center + knobOffset, new Color(255, 255, 255, 140));
 +        }
 +
-+        var knobCenter = center + _knobOffset;
++        var knobCenter = center + knobOffset;
 +        var knobBg = _isPressed
 +            ? new Color(255, 255, 255, 235)
 +            : new Color(210, 210, 210, 185);
 +
 +        var knobBorder = Color.White;
 +
-+        handle.DrawCircle(knobCenter, KnobRadius, knobBg, true);
-+        handle.DrawCircle(knobCenter, KnobRadius, knobBorder, false);
-+        handle.DrawCircle(knobCenter, 6f, new Color(30, 30, 30, 220), true);
++        handle.DrawCircle(knobCenter, knobRadius, knobBg, true);
++        handle.DrawCircle(knobCenter, knobRadius, knobBorder, false);
++        handle.DrawCircle(knobCenter, 6f * s, new Color(30, 30, 30, 220), true);
 +
 +        if (IsEditMode)
 +        {
-+            var box = UIBox2.FromDimensions(Vector2.Zero, Size);
++            var box = UIBox2.FromDimensions(Vector2.Zero, pixelSize);
 +            handle.DrawRect(box, new Color(255, 215, 0, 150), false);
 +        }
 +    }
