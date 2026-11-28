@@ -7,8 +7,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>io.spacestation14.android</ApplicationId>
-    <ApplicationVersion>33</ApplicationVersion>
-    <ApplicationDisplayVersion>1.3.0</ApplicationDisplayVersion>
+    <ApplicationVersion>34</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.0</ApplicationDisplayVersion>
 
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>NU1701;CA1416</NoWarn>
@@ -18,12 +18,14 @@
     <TrimMode>None</TrimMode>
     <AndroidUseAssemblyStore>false</AndroidUseAssemblyStore>
     <RunAOTCompilation>true</RunAOTCompilation>
-    <UseInterpreter>true</UseInterpreter>
+    <UseInterpreter>false</UseInterpreter>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <ExcludeSatelliteAssemblies>true</ExcludeSatelliteAssemblies>
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('D:\Android\Sdk')">D:\Android\Sdk</AndroidSdkDirectory>
     <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == '' and Exists('D:\Android\Sdk\ndk\26.1.10909125')">D:\Android\Sdk\ndk\26.1.10909125</AndroidNdkDirectory>
+    <DefineConstants Condition="'$(EngineSmokeTest)' == 'true'">$(DefineConstants);ENGINE_SMOKE_TEST</DefineConstants>
+    <AndroidEnginePackagesDirectory Condition="'$(AndroidEnginePackagesDirectory)' == ''">$(MSBuildProjectDirectory)/EnginePackages</AndroidEnginePackagesDirectory>
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('C:\Program Files\Java\jdk-21.0.10')">C:\Program Files\Java\jdk-21.0.10</JavaSdkDirectory>
   </PropertyGroup>
 
@@ -41,6 +43,18 @@
       <ExcludeAssets>native</ExcludeAssets>
     </ProjectReference>
   </ItemGroup>
+
+  <Target Name="InjectBundledEngineVersion" BeforeTargets="GetAssemblyAttributes">
+    <XmlPeek XmlInputPath="../space-station-14/RobustToolbox/MSBuild/Robust.Engine.Version.props" Query="//Version/text()">
+      <Output TaskParameter="Result" PropertyName="_BundledEngineVersion" />
+    </XmlPeek>
+    <ItemGroup Condition="'$(_BundledEngineVersion)' != ''">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>BundledEngineVersion</_Parameter1>
+        <_Parameter2>$(_BundledEngineVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="ppy.SDL3-CS" Version="2026.629.0">
@@ -82,9 +96,9 @@
   <ItemGroup>
     <EmbeddedResource Include="resources.zip" />
     <EmbeddedResource Include="logo-long.png" />
-    <EmbeddedResource Include="Robust.Android.264.zip" />
-    <EmbeddedResource Include="Robust.Android.276.zip" />
-    <EmbeddedResource Include="Robust.Android.289.zip" />
+    <EmbeddedResource Include="$(AndroidEnginePackagesDirectory)/Robust.Android.*.zip" Condition="Exists('$(AndroidEnginePackagesDirectory)')">
+      <LogicalName>Content.Android.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

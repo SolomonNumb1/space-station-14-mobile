@@ -36,7 +36,7 @@ public sealed class ContentDownloadService : Service
     private NotificationManager? _notifyManager;
     private Notification.Builder? _notifBuilder;
 
-    public static void Start(Context context, ServerBuildInfo build, string serverAddress, string cacheDir)
+    public static void Start(Context context, ServerBuildInfo build, string serverAddress, string cacheDir, string? previousZipName, bool forceFallback = false)
     {
         if (IsDownloading) return;
 
@@ -49,6 +49,8 @@ public sealed class ContentDownloadService : Service
         var intent = new Intent(context, typeof(ContentDownloadService));
         intent.PutExtra("server_address", serverAddress);
         intent.PutExtra("cache_dir", cacheDir);
+        intent.PutExtra("previous_zip_name", previousZipName);
+        intent.PutExtra("force_fallback_engine", forceFallback);
 
         if (!string.IsNullOrEmpty(build.ManifestUrl)) intent.PutExtra("manifest_url", build.ManifestUrl);
         if (!string.IsNullOrEmpty(build.ManifestDownloadUrl)) intent.PutExtra("manifest_download_url", build.ManifestDownloadUrl);
@@ -106,6 +108,8 @@ public sealed class ContentDownloadService : Service
 
         var serverAddress = intent.GetStringExtra("server_address") ?? "";
         var cacheDir = intent.GetStringExtra("cache_dir") ?? "";
+        var previousZipName = intent.GetStringExtra("previous_zip_name");
+        var forceFallback = intent.GetBooleanExtra("force_fallback_engine", false);
 
         var build = new ServerBuildInfo
         {
@@ -165,7 +169,7 @@ public sealed class ContentDownloadService : Service
         catch { }
 
         _cts = new CancellationTokenSource();
-        Task.Run(async () => await RunDownloadAsync(build, serverAddress, cacheDir, pendingIntent, _cts.Token));
+        Task.Run(async () => await RunDownloadAsync(build, serverAddress, cacheDir, previousZipName, forceFallback, pendingIntent, _cts.Token));
 
         return StartCommandResult.NotSticky;
     }
@@ -174,24 +178,29 @@ public sealed class ContentDownloadService : Service
         ServerBuildInfo build,
         string serverAddress,
         string cacheDir,
+        string? previousZipName,
+        bool forceFallback,
         PendingIntent pendingIntent,
         CancellationToken cancel)
     {
         var aczClient = new AczClient();
         var sw = Stopwatch.StartNew();
-        var lastNotifMs = 0L;
+        var lastNotifMs = -1000L;
+        var notifLock = new object();
+        var canceled = false;
 
         try
         {
             if (!string.IsNullOrEmpty(build.EngineVersion))
             {
-                MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion);
+                MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion, build.ForkId, forceFallback);
             }
 
             var targetZip = await aczClient.DownloadManifestBuildAsync(
                 build,
                 serverAddress,
                 cacheDir,
+                previousZipName,
                 (cur, tot, status) =>
                 {
                     CurrentProgress = cur;
@@ -200,14 +209,22 @@ public sealed class ContentDownloadService : Service
 
                     ProgressChanged?.Invoke(cur, tot, status);
 
-                    if (sw.ElapsedMilliseconds - lastNotifMs >= 500 || cur == tot)
+                    bool shouldNotify;
+                    lock (notifLock)
                     {
-                        lastNotifMs = sw.ElapsedMilliseconds;
+                        var nowMs = sw.ElapsedMilliseconds;
+                        shouldNotify = nowMs - lastNotifMs >= 1000 || (tot > 0 && cur >= tot);
+                        if (shouldNotify)
+                            lastNotifMs = nowMs;
+                    }
+
+                    if (shouldNotify)
+                    {
                         try
                         {
-                            var pct = tot > 0 ? (int)(cur * 100L / tot) : 0;
+                            var notifText = status.Replace('\n', ' ');
                             _notifBuilder?
-                                .SetContentText(status)
+                                .SetContentText(notifText)
                                 .SetProgress(tot, cur, tot <= 0);
 
                             if (_notifBuilder != null)
@@ -239,6 +256,8 @@ public sealed class ContentDownloadService : Service
         }
         catch (System.OperationCanceledException)
         {
+            canceled = true;
+            try { _notifyManager?.Cancel(NotificationId); } catch { }
             DownloadFailed?.Invoke("Download canceled.");
         }
         catch (Exception ex)
@@ -266,7 +285,7 @@ public sealed class ContentDownloadService : Service
             try { if (_wakeLock?.IsHeld == true) _wakeLock.Release(); } catch { }
             try
             {
-                StopForeground(StopForegroundFlags.Detach);
+                StopForeground(canceled ? StopForegroundFlags.Remove : StopForegroundFlags.Detach);
             }
             catch { }
 

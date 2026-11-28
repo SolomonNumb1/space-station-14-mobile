@@ -1,12 +1,11 @@
 diff --git a/Lidgren.Network/Lidgren.Network b/Lidgren.Network/Lidgren.Network
-index f7ecb5a..a22f2a9 160000
 --- a/Lidgren.Network/Lidgren.Network
 +++ b/Lidgren.Network/Lidgren.Network
 @@ -1 +1 @@
--Subproject commit f7ecb5aa384013d920f7925340cc4608ed156e83
-+Subproject commit a22f2a9888d35e2bdfb0f3c247a5f1dc9bc67a1d
+-Subproject commit 4a111ba2e392bc0adcf2b724999c40cbbaae4662
++Subproject commit 4a111ba2e392bc0adcf2b724999c40cbbaae4662-dirty
 diff --git a/MSBuild/Robust.DefineConstants.targets b/MSBuild/Robust.DefineConstants.targets
-index f67e982..46cb749 100644
+index f67e982e5..46cb74941 100644
 --- a/MSBuild/Robust.DefineConstants.targets
 +++ b/MSBuild/Robust.DefineConstants.targets
 @@ -11,6 +11,11 @@
@@ -22,7 +21,7 @@ index f67e982..46cb749 100644
        <PropertyGroup>
          <DefineConstants>$(DefineConstants);LINUX;UNIX;FREEDESKTOP</DefineConstants>
 diff --git a/Resources/Shaders/Internal/fov-lighting.swsl b/Resources/Shaders/Internal/fov-lighting.swsl
-index 91bd980..f42e010 100644
+index 91bd98079..f42e010dd 100644
 --- a/Resources/Shaders/Internal/fov-lighting.swsl
 +++ b/Resources/Shaders/Internal/fov-lighting.swsl
 @@ -4,21 +4,24 @@ preset raw;
@@ -55,7 +54,7 @@ index 91bd980..f42e010 100644
 +    COLOR = vec4(occludeColor.rgb, clamp(1.0 - occlusion, 0.0, 1.0));
  }
 diff --git a/Resources/Shaders/Internal/fov.swsl b/Resources/Shaders/Internal/fov.swsl
-index 2790536..de469d4 100644
+index 2790536ff..de469d432 100644
 --- a/Resources/Shaders/Internal/fov.swsl
 +++ b/Resources/Shaders/Internal/fov.swsl
 @@ -4,12 +4,15 @@ preset raw;
@@ -76,7 +75,7 @@ index 2790536..de469d4 100644
      highp float occlDist = occludeDepth(worldSpaceDiff, TEXTURE, 0.75).r;
  
 diff --git a/Resources/Shaders/Internal/light-hard.swsl b/Resources/Shaders/Internal/light-hard.swsl
-index 7998888..d9b76b7 100644
+index 7998888a8..d9b76b78d 100644
 --- a/Resources/Shaders/Internal/light-hard.swsl
 +++ b/Resources/Shaders/Internal/light-hard.swsl
 @@ -3,9 +3,10 @@
@@ -92,7 +91,7 @@ index 7998888..d9b76b7 100644
  }
  
 diff --git a/Resources/Shaders/Internal/light-soft.swsl b/Resources/Shaders/Internal/light-soft.swsl
-index 79cfaee..1aa4080 100644
+index 79cfaeeeb..1aa4080ea 100644
 --- a/Resources/Shaders/Internal/light-soft.swsl
 +++ b/Resources/Shaders/Internal/light-soft.swsl
 @@ -8,11 +8,11 @@ highp vec4 calcGaussianWeights(highp float sigma, highp vec4 offset)
@@ -142,7 +141,7 @@ index 79cfaee..1aa4080 100644
  }
  
 diff --git a/Resources/Shaders/Internal/light_shared.swsl b/Resources/Shaders/Internal/light_shared.swsl
-index 8e2707a..b72b97e 100644
+index 8e2707a85..b72b97ee0 100644
 --- a/Resources/Shaders/Internal/light_shared.swsl
 +++ b/Resources/Shaders/Internal/light_shared.swsl
 @@ -4,8 +4,6 @@ preset raw;
@@ -176,7 +175,7 @@ index 8e2707a..b72b97e 100644
  }
  
 diff --git a/Resources/Shaders/Internal/shadow_cast_shared.swsl b/Resources/Shaders/Internal/shadow_cast_shared.swsl
-index 6ed529f..1918ef4 100644
+index 6ed529fee..360bff754 100644
 --- a/Resources/Shaders/Internal/shadow_cast_shared.swsl
 +++ b/Resources/Shaders/Internal/shadow_cast_shared.swsl
 @@ -1,12 +1,13 @@
@@ -203,7 +202,7 @@ index 6ed529f..1918ef4 100644
  
      return occludeDepth(diff, shadowMap, mapOffsetY).x + bias < ourDist;
  }
-@@ -22,12 +24,13 @@ bool doesOcclude(highp vec2 diff, sampler2D shadowMap, highp float mapOffsetY, h
+@@ -22,12 +24,12 @@ bool doesOcclude(highp vec2 diff, sampler2D shadowMap, highp float mapOffsetY, h
  highp float ChebyshevUpperBound(highp vec2 moments, highp float t)
  {
      // One-tailed inequality valid if t > Moments.x
@@ -220,9 +219,8 @@ index 6ed529f..1918ef4 100644
 +    highp float p_max = clamp(variance / max(variance + d*d, 0.00001), 0.0, 1.0);
 +    return clamp(max(p, p_max), 0.0, 1.0);
  }
-+
 diff --git a/Robust.Client.Injectors/CompileRobustXamlTask.cs b/Robust.Client.Injectors/CompileRobustXamlTask.cs
-index 7225f46..a31d890 100644
+index 7225f4650..a31d8905b 100644
 --- a/Robust.Client.Injectors/CompileRobustXamlTask.cs
 +++ b/Robust.Client.Injectors/CompileRobustXamlTask.cs
 @@ -1,7 +1,10 @@
@@ -339,8 +337,83 @@ index 7225f46..a31d890 100644
 +        }
      }
  }
+diff --git a/Robust.Client.WebView/IWebViewControl.cs b/Robust.Client.WebView/IWebViewControl.cs
+index d856bbefa..316b95a5b 100644
+--- a/Robust.Client.WebView/IWebViewControl.cs
++++ b/Robust.Client.WebView/IWebViewControl.cs
+@@ -1,5 +1,7 @@
+ ﻿using System;
++#if !ROBUST_ANDROID_WEBVIEW_HEADLESS
+ using Robust.Client.WebView.Cef;
++#endif
+ 
+ namespace Robust.Client.WebView
+ {
+diff --git a/Robust.Client.WebView/Robust.Client.WebView.csproj b/Robust.Client.WebView/Robust.Client.WebView.csproj
+index 8ff6a1b6d..d93dbdc0c 100644
+--- a/Robust.Client.WebView/Robust.Client.WebView.csproj
++++ b/Robust.Client.WebView/Robust.Client.WebView.csproj
+@@ -3,20 +3,26 @@
+ 
+   <PropertyGroup>
+     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+-    <OutputType>WinExe</OutputType>
++    <OutputType Condition="'$(RobustAndroid)' != 'true'">WinExe</OutputType>
++    <OutputType Condition="'$(RobustAndroid)' == 'true'">Library</OutputType>
++    <DefineConstants Condition="'$(RobustAndroid)' == 'true'">$(DefineConstants);ROBUST_ANDROID_WEBVIEW_HEADLESS</DefineConstants>
+     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+     <CETCompat>false</CETCompat>
+   </PropertyGroup>
+ 
++  <ItemGroup>
++    <Compile Remove="Cef\**" Condition="'$(RobustAndroid)' == 'true'" />
++  </ItemGroup>
++
+   <ItemGroup>
+     <PackageReference Include="JetBrains.Annotations" />
+-    <PackageReference Include="Robust.Natives.Cef.win-x64" />
+-    <PackageReference Include="Robust.Natives.Cef.linux-x64" />
++    <PackageReference Include="Robust.Natives.Cef.win-x64" Condition="'$(RobustAndroid)' != 'true'" />
++    <PackageReference Include="Robust.Natives.Cef.linux-x64" Condition="'$(RobustAndroid)' != 'true'" />
+     <PackageReference Include="SixLabors.ImageSharp" />
+   </ItemGroup>
+ 
+   <ItemGroup>
+-    <ProjectReference Include="..\cefglue\CefGlue\CefGlue.csproj" />
++    <ProjectReference Include="..\cefglue\CefGlue\CefGlue.csproj" Condition="'$(RobustAndroid)' != 'true'" />
+     <ProjectReference Include="..\Robust.Client\Robust.Client.csproj" />
+     <ProjectReference Include="..\Robust.Shared.Maths\Robust.Shared.Maths.csproj" />
+     <ProjectReference Include="..\Robust.Shared\Robust.Shared.csproj" />
+diff --git a/Robust.Client.WebView/WebViewManager.cs b/Robust.Client.WebView/WebViewManager.cs
+index 64121e532..5da95b039 100644
+--- a/Robust.Client.WebView/WebViewManager.cs
++++ b/Robust.Client.WebView/WebViewManager.cs
+@@ -1,6 +1,8 @@
+ ﻿using System.Diagnostics.CodeAnalysis;
+ using Robust.Client.WebView;
++#if !ROBUST_ANDROID_WEBVIEW_HEADLESS
+ using Robust.Client.WebView.Cef;
++#endif
+ using Robust.Client.WebView.Headless;
+ using Robust.Client.WebViewHook;
+ using Robust.Shared.Configuration;
+@@ -29,10 +31,14 @@ namespace Robust.Client.WebView
+             dependencies.RegisterInstance<IWebViewManager>(this);
+             dependencies.RegisterInstance<IWebViewManagerInternal>(this);
+ 
++#if ROBUST_ANDROID_WEBVIEW_HEADLESS
++            _impl = new WebViewManagerHeadless();
++#else
+             if (mode == GameController.DisplayMode.Headless || cfg.GetCVar(WCVars.WebHeadless))
+                 _impl = new WebViewManagerHeadless();
+             else
+                 _impl = new WebViewManagerCef();
++#endif
+ 
+             dependencies.InjectDependencies(_impl, oneOff: true);
+         }
 diff --git a/Robust.Client/CommandLineArgs.cs b/Robust.Client/CommandLineArgs.cs
-index 8c6640c..c7e37dd 100644
+index 8c6640c46..c7e37dd5a 100644
 --- a/Robust.Client/CommandLineArgs.cs
 +++ b/Robust.Client/CommandLineArgs.cs
 @@ -37,34 +37,32 @@ internal sealed class CommandLineArgs
@@ -468,7 +541,7 @@ index 8c6640c..c7e37dd 100644
              else
              {
 diff --git a/Robust.Client/Console/ClientConGroupController.cs b/Robust.Client/Console/ClientConGroupController.cs
-index 6e8109c..3bc1482 100644
+index 6e8109cfd..3bc148294 100644
 --- a/Robust.Client/Console/ClientConGroupController.cs
 +++ b/Robust.Client/Console/ClientConGroupController.cs
 @@ -1,4 +1,4 @@
@@ -488,7 +561,7 @@ index 6e8109c..3bc1482 100644
          }
  
 diff --git a/Robust.Client/ContentStart.cs b/Robust.Client/ContentStart.cs
-index 5e94723..6fa6021 100644
+index 5e947233e..6fa602113 100644
 --- a/Robust.Client/ContentStart.cs
 +++ b/Robust.Client/ContentStart.cs
 @@ -4,11 +4,7 @@ namespace Robust.Client
@@ -504,7 +577,7 @@ index 5e94723..6fa6021 100644
  
          public static void StartLibrary(string[] args, GameControllerOptions options)
 diff --git a/Robust.Client/GameController/GameController.Input.cs b/Robust.Client/GameController/GameController.Input.cs
-index a6bc6a0..42ecf99 100644
+index a6bc6a0cb..42ecf9907 100644
 --- a/Robust.Client/GameController/GameController.Input.cs
 +++ b/Robust.Client/GameController/GameController.Input.cs
 @@ -49,5 +49,10 @@ namespace Robust.Client
@@ -519,15 +592,19 @@ index a6bc6a0..42ecf99 100644
      }
  }
 diff --git a/Robust.Client/GameController/GameController.IoC.cs b/Robust.Client/GameController/GameController.IoC.cs
-index 6079fa6..3e2161b 100644
+index 6079fa63f..e40f791e3 100644
 --- a/Robust.Client/GameController/GameController.IoC.cs
 +++ b/Robust.Client/GameController/GameController.IoC.cs
-@@ -1,4 +1,4 @@
+@@ -1,7 +1,7 @@
 -﻿using System;
 +using System;
  using System.Collections.Generic;
  using System.Reflection;
- using Robust.Shared.ContentPack;
+-using Robust.Shared.ContentPack;
++using Robust.Shared.Configuration;
+ using Robust.Shared.IoC;
+ using Robust.Shared.Reflection;
+ 
 @@ -19,14 +19,13 @@ namespace Robust.Client
  
          internal static void RegisterReflection(IDependencyCollection deps)
@@ -538,7 +615,8 @@ index 6079fa6..3e2161b 100644
              {
 -                // Do NOT register Robust.Client.Godot.
 -                // At least not for now.
-                 AppDomain.CurrentDomain.GetAssemblyByName("Robust.Shared"),
+-                AppDomain.CurrentDomain.GetAssemblyByName("Robust.Shared"),
++                typeof(IConfigurationManager).Assembly,
                  Assembly.GetExecutingAssembly()
 -            });
 +            };
@@ -547,8 +625,74 @@ index 6079fa6..3e2161b 100644
          }
      }
  }
+diff --git a/Robust.Client/GameController/GameController.RobustModules.cs b/Robust.Client/GameController/GameController.RobustModules.cs
+index 3aab543bb..afd25557e 100644
+--- a/Robust.Client/GameController/GameController.RobustModules.cs
++++ b/Robust.Client/GameController/GameController.RobustModules.cs
+@@ -18,6 +18,18 @@ namespace Robust.Client
+                 switch (module)
+                 {
+                     case "Robust.Client.WebView":
++                        if (OperatingSystem.IsAndroid())
++                        {
++                            var localWv = Path.Combine(Path.GetDirectoryName(typeof(GameController).Assembly.Location) ?? "", "Robust.Client.WebView.dll");
++                            if (File.Exists(localWv))
++                            {
++                                LoadRobustWebView(DisplayMode.Headless);
++                                break;
++                            }
++
++                            _logger.Warning("Skipping optional module Robust.Client.WebView on Android.");
++                            break;
++                        }
+                         LoadRobustWebView(mode);
+                         break;
+                     default:
+@@ -25,6 +37,13 @@ namespace Robust.Client
+                         return;
+                 }
+             }
++
++            if (OperatingSystem.IsAndroid() && _webViewHook == null)
++            {
++                var localWv = Path.Combine(Path.GetDirectoryName(typeof(GameController).Assembly.Location) ?? "", "Robust.Client.WebView.dll");
++                if (File.Exists(localWv))
++                    LoadRobustWebView(DisplayMode.Headless);
++            }
+         }
+ 
+         private void LoadRobustWebView(GameController.DisplayMode mode)
+@@ -55,6 +74,28 @@ namespace Robust.Client
+             var envVar = Environment.GetEnvironmentVariable(envVarName);
+             if (string.IsNullOrEmpty(envVar))
+             {
++                if (OperatingSystem.IsAndroid())
++                {
++                    var engineDir = Path.GetDirectoryName(typeof(GameController).Assembly.Location) ?? "";
++                    var localModule = Path.Combine(engineDir, $"{moduleName}.dll");
++                    if (File.Exists(localModule))
++                    {
++                        var hostAlc = AssemblyLoadContext.GetLoadContext(typeof(GameController).Assembly) ?? alc;
++                        _modLoader.ExtraModuleLoaders += name =>
++                        {
++                            foreach (var assembly in hostAlc.Assemblies)
++                            {
++                                if (assembly.GetName().Name == name.Name)
++                                    return assembly;
++                            }
++
++                            var depPath = Path.Combine(engineDir, $"{name.Name}.dll");
++                            return File.Exists(depPath) ? hostAlc.LoadFromAssemblyPath(depPath) : null;
++                        };
++                        return hostAlc;
++                    }
++                }
++
+                 sawmill.Debug("Module {ModuleName} has no path override specified", moduleName);
+                 return alc;
+             }
 diff --git a/Robust.Client/GameController/GameController.Standalone.cs b/Robust.Client/GameController/GameController.Standalone.cs
-index de20f0e..b918ded 100644
+index de20f0e75..b918ded66 100644
 --- a/Robust.Client/GameController/GameController.Standalone.cs
 +++ b/Robust.Client/GameController/GameController.Standalone.cs
 @@ -166,7 +166,15 @@ namespace Robust.Client
@@ -569,7 +713,7 @@ index de20f0e..b918ded 100644
  
              CleanupGameThread();
 diff --git a/Robust.Client/GameController/GameController.cs b/Robust.Client/GameController/GameController.cs
-index 60fabdc..67dde9a 100644
+index 60fabdcac..67dde9a42 100644
 --- a/Robust.Client/GameController/GameController.cs
 +++ b/Robust.Client/GameController/GameController.cs
 @@ -265,7 +265,14 @@ namespace Robust.Client
@@ -679,7 +823,7 @@ index 60fabdc..67dde9a 100644
              {
                  if (args.Window == _clyde.MainWindow)
 diff --git a/Robust.Client/GameObjects/Components/Renderable/SpriteComponent.cs b/Robust.Client/GameObjects/Components/Renderable/SpriteComponent.cs
-index a183d75..dafdf9a 100644
+index a183d7572..dafdf9ac9 100644
 --- a/Robust.Client/GameObjects/Components/Renderable/SpriteComponent.cs
 +++ b/Robust.Client/GameObjects/Components/Renderable/SpriteComponent.cs
 @@ -658,7 +658,7 @@ namespace Robust.Client.GameObjects
@@ -727,7 +871,7 @@ index a183d75..dafdf9a 100644
  
              private static Matrix3x2[] _rsiDirectionMatrices = new Matrix3x2[]
 diff --git a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerMap.cs b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerMap.cs
-index bdcfff2..5af186a 100644
+index bdcfff201..5af186ae1 100644
 --- a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerMap.cs
 +++ b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerMap.cs
 @@ -127,7 +127,7 @@ public sealed partial class SpriteSystem
@@ -749,7 +893,7 @@ index bdcfff2..5af186a 100644
          return false;
      }
 diff --git a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerSetters.cs b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerSetters.cs
-index dd1c7e1..1e723b7 100644
+index dd1c7e152..1e723b75e 100644
 --- a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerSetters.cs
 +++ b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.LayerSetters.cs
 @@ -587,15 +587,70 @@ public sealed partial class SpriteSystem
@@ -830,7 +974,7 @@ index dd1c7e1..1e723b7 100644
  
          layer.AnimationFrame = 0;
 diff --git a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.Render.cs b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.Render.cs
-index c3ca7a2..dd1e34d 100644
+index c3ca7a240..24a9bd8a5 100644
 --- a/Robust.Client/GameObjects/EntitySystems/SpriteSystem.Render.cs
 +++ b/Robust.Client/GameObjects/EntitySystems/SpriteSystem.Render.cs
 @@ -1,3 +1,4 @@
@@ -855,153 +999,55 @@ index c3ca7a2..dd1e34d 100644
      public void RenderSprite(
          Entity<SpriteComponent> sprite,
          DrawingHandleWorld drawingHandle,
-@@ -126,71 +137,91 @@ public sealed partial class SpriteSystem
-     /// </summary>
-     private void RenderLayer(Layer layer, DrawingHandleWorld drawingHandle, ref Matrix3x2 spriteMatrix, Angle angle, Direction? overrideDirection)
-     {
--        if (!layer.Visible || layer.Blank)
--            return;
-+        try
-+        {
-+            if (!layer.Visible || layer.Blank)
-+                return;
+@@ -137,16 +148,29 @@ public sealed partial class SpriteSystem
  
--        var state = layer._actualState;
--        var dir = state == null ? RsiDirection.South : Layer.GetDirection(state.RsiDirections, angle);
-+            var state = layer._actualState;
-+            var dir = state == null ? RsiDirection.South : Layer.GetDirection(state.RsiDirections, angle);
- 
--        // Set the drawing transform for this layer
--        layer.GetLayerDrawMatrix(dir, out var layerMatrix, layer.Owner.Comp.NoRotation);
-+            // Set the drawing transform for this layer
-+            layer.GetLayerDrawMatrix(dir, out var layerMatrix, layer.Owner.Comp.NoRotation);
- 
--        // The direction used to draw the sprite can differ from the one that the angle would naively suggest,
--        // due to direction overrides or offsets.
+         // The direction used to draw the sprite can differ from the one that the angle would naively suggest,
+         // due to direction overrides or offsets.
 -        if (overrideDirection != null && state != null)
 -            dir = overrideDirection.Value.Convert(state.RsiDirections);
 -        dir = dir.OffsetRsiDir(layer.DirOffset);
-+            // The direction used to draw the sprite can differ from the one that the angle would naively suggest,
-+            // due to direction overrides or offsets.
-+            if (state != null)
++        if (state != null)
++        {
++            if (state.RsiDirections == RsiDirectionType.Dir1)
 +            {
-+                if (state.RsiDirections == RsiDirectionType.Dir1)
-+                {
-+                    dir = RsiDirection.South;
-+                }
-+                else
-+                {
-+                    if (overrideDirection != null)
-+                        dir = overrideDirection.Value.Convert(state.RsiDirections);
-+                    dir = dir.OffsetRsiDir(layer.DirOffset);
-+                }
++                dir = RsiDirection.South;
 +            }
++            else
++            {
++                if (overrideDirection != null)
++                    dir = overrideDirection.Value.Convert(state.RsiDirections);
++                dir = dir.OffsetRsiDir(layer.DirOffset);
++            }
++        }
  
--        AtlasTexture? atlasTexture = null;
--        Texture texture;
--        if (state != null)
--        {
+         AtlasTexture? atlasTexture = null;
+         Texture texture;
+         if (state != null)
+         {
 -            atlasTexture = state.GetAtlasFrame(dir, layer.AnimationFrame);
 -            texture = atlasTexture;
--        }
--        else
--        {
--            texture = layer.Texture ?? GetFallbackTexture();
--        }
-+            AtlasTexture? atlasTexture = null;
-+            Texture texture;
-+            if (state != null)
-+            {
-+                var frame = layer.AnimationFrame;
-+                if ((uint) frame >= (uint) state.DelayCount)
-+                    frame = 0;
-+                atlasTexture = state.GetAtlasFrame(dir, frame);
-+                texture = atlasTexture ?? GetFallbackTexture();
-+            }
-+            else
-+            {
-+                texture = layer.Texture ?? GetFallbackTexture();
-+            }
- 
--        // TODO SPRITE
--        // Refactor shader-param-layers to a separate layer type after layers are split into types & collections.
--        // I.e., separate Layer -> RsiLayer, TextureLayer, LayerCollection, SpriteLayer, and ShaderLayer
--        if (layer.CopyToShaderParameters != null)
--        {
--            HandleShaderLayer(layer, texture, layer.CopyToShaderParameters);
--            return;
--        }
-+            // TODO SPRITE
-+            // Refactor shader-param-layers to a separate layer type after layers are split into types & collections.
-+            // I.e., separate Layer -> RsiLayer, TextureLayer, LayerCollection, SpriteLayer, and ShaderLayer
-+            if (layer.CopyToShaderParameters != null)
-+            {
-+                HandleShaderLayer(layer, texture, layer.CopyToShaderParameters);
-+                return;
-+            }
- 
--        // Set the drawing transform for this layer
--        var transformMatrix = Matrix3x2.Multiply(layerMatrix, spriteMatrix);
--        drawingHandle.SetTransform(in transformMatrix);
-+            // Set the drawing transform for this layer
-+            var transformMatrix = Matrix3x2.Multiply(layerMatrix, spriteMatrix);
-+            drawingHandle.SetTransform(in transformMatrix);
- 
--        if (layer.Shader != null)
--            drawingHandle.UseShader(layer.Shader);
-+            if (layer.Shader != null)
-+                drawingHandle.UseShader(layer.Shader);
- 
--        var layerColor = layer.Owner.Comp.color * layer.Color;
--        var textureSize = texture.Size / (float) EyeManager.PixelsPerMeter;
--        var quad = Box2.FromDimensions(textureSize / -2, textureSize);
-+            var layerColor = layer.Owner.Comp.color * layer.Color;
-+            var textureSize = texture.Size / (float) EyeManager.PixelsPerMeter;
-+            var quad = Box2.FromDimensions(textureSize / -2, textureSize);
- 
--        if (layer.UnShaded)
--        {
--            DebugTools.AssertNull(layer.Shader);
--            DebugTools.Assert(layerColor is {R: >= 0, G: >= 0, B: >= 0, A: >= 0}, "Default shader should not be used with negative color modulation.");
-+            if (layer.UnShaded)
-+            {
-+                DebugTools.AssertNull(layer.Shader);
-+                DebugTools.Assert(layerColor is {R: >= 0, G: >= 0, B: >= 0, A: >= 0}, "Default shader should not be used with negative color modulation.");
- 
--            // Negative color modulation values are by the default shader to disable light shading.
--            // Specifically we set colour = - 1 - colour
--            // This is good enough to ensure that non-negative values become negative & is trivially invertible.
--            layerColor = new(new Vector4(-1) - layerColor.RGBA);
--        }
-+                // Negative color modulation values are by the default shader to disable light shading.
-+                // Specifically we set colour = - 1 - colour
-+                // This is good enough to ensure that non-negative values become negative & is trivially invertible.
-+                layerColor = new(new Vector4(-1) - layerColor.RGBA);
-+            }
- 
--        if (atlasTexture != null)
--            drawingHandle.DrawTextureRect(atlasTexture, quad, layerColor);
--        else
--            drawingHandle.DrawTextureRectRegion(texture, quad, layerColor);
-+            if (atlasTexture != null)
-+                drawingHandle.DrawTextureRect(atlasTexture, quad, layerColor);
-+            else
-+                drawingHandle.DrawTextureRectRegion(texture, quad, layerColor);
- 
--        if (layer.Shader != null)
--            drawingHandle.UseShader(null);
-+            if (layer.Shader != null)
-+                drawingHandle.UseShader(null);
-+        }
-+        catch (Exception)
-+        {
-+            // Safeguard: Never allow a broken layer/sprite asset to abort frame rendering
-+        }
-     }
- 
-     /// <summary>
++            var frame = layer.AnimationFrame;
++            if ((uint) frame >= (uint) state.DelayCount)
++                frame = 0;
++            atlasTexture = state.GetAtlasFrame(dir, frame);
++            texture = atlasTexture ?? GetFallbackTexture();
+         }
+         else
+         {
+@@ -199,8 +223,10 @@ public sealed partial class SpriteSystem
+     /// </summary>
+     private void HandleShaderLayer(Layer layer, Texture texture, CopyToShaderParameters @params)
+     {
++        if (@params.LayerKey == null || !layer._parent.LayerMap.TryGetValue(@params.LayerKey, out var otherLayerIdx))
++            return;
++
+         // Multiple atrocities to god being committed right here.
+-        var otherLayerIdx = layer._parent.LayerMap[@params.LayerKey!];
+         var otherLayer = layer._parent.Layers[otherLayerIdx];
+         if (otherLayer.Shader is not { } shader)
+             return;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Events.cs b/Robust.Client/Graphics/Clyde/Clyde.Events.cs
-index 029d12c..3ff4be2 100644
+index 029d12c5f..3ff4be22e 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Events.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.Events.cs
 @@ -1,4 +1,4 @@
@@ -1037,8 +1083,41 @@ index 029d12c..3ff4be2 100644
          private sealed record DEventKeyUp(KeyEventArgs Args) : DEventBase;
  
          private sealed record DEventKeyDown(KeyEventArgs Args) : DEventBase;
+diff --git a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs b/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
+index ee3addaa1..4c96b1cd2 100644
+--- a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
++++ b/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
+@@ -19,6 +19,7 @@ namespace Robust.Client.Graphics.Clyde
+         private bool _hasGLTextureSwizzle;
+         private bool _hasGLSamplerObjects;
+         private bool _hasGLSrgb;
++        private bool _hasGLSrgbWriteControl;
+         private bool _hasGLPrimitiveRestart;
+         private bool _hasGLPrimitiveRestartFixedIndex;
+         private bool _hasGLReadFramebuffer;
+@@ -120,6 +121,20 @@ namespace Robust.Client.Graphics.Clyde
+                         _hasGLSrgb = false;
+                         _sawmillOgl.Debug("  sRGB: false (window broken sRGB)");
+                     }
++                    else if (System.OperatingSystem.IsAndroid())
++                    {
++                        var hasSrgbWriteControl = extensions.Contains("GL_EXT_sRGB_write_control");
++                        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
++                        GL.GetFramebufferAttachmentParameter(
++                            FramebufferTarget.Framebuffer,
++                            (FramebufferAttachment) 0x0405, // GL_BACK
++                            (FramebufferParameterName) 0x8210, // GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING
++                            out int fbEnc);
++                        var fbErr = GL.GetError();
++                        _hasGLSrgb = fbErr == ErrorCode.NoError && fbEnc == 0x8C40; // GL_SRGB
++                        _hasGLSrgbWriteControl = hasSrgbWriteControl;
++                        _sawmillOgl.Debug($"  sRGB: {_hasGLSrgb} (android fbEnc=0x{fbEnc:X}, err={fbErr}, writeControl={hasSrgbWriteControl})");
++                    }
+                     else
+                     {
+                         _hasGLSrgb = true;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.HLR.cs b/Robust.Client/Graphics/Clyde/Clyde.HLR.cs
-index 7f20d97..6818698 100644
+index fbec054dd..2e704d232 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.HLR.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.HLR.cs
 @@ -461,6 +461,10 @@ namespace Robust.Client.Graphics.Clyde
@@ -1053,19 +1132,10 @@ index 7f20d97..6818698 100644
                  {
                      _postShaderEventEntries.Clear();
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
-index 4be833c..cec6eb3 100644
+index 73cadae80..aa552d84b 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
-@@ -40,7 +40,7 @@ namespace Robust.Client.Graphics.Clyde
-         private const float SharedOccluderNeighbourQueryPadding = 1f + SharedOccluderEdgeTolerance;
-         // Horizontal width, in pixels, of the shadow maps used to render FOV.
-         // I figured this was more accuracy sensitive than lights so resolution is significantly higher.
--        private const int FovMapSize = 2048;
-+        private static int FovMapSize => OperatingSystem.IsAndroid() ? 512 : 2048;
- 
-         private ClydeShaderInstance _fovDebugShaderInstance = default!;
- 
-@@ -218,9 +218,19 @@ namespace Robust.Client.Graphics.Clyde
+@@ -218,9 +218,16 @@ namespace Robust.Client.Graphics.Clyde
  
              ClydeHandle LoadShaderHandle(string path)
              {
@@ -1075,19 +1145,16 @@ index 4be833c..cec6eb3 100644
 -                    return resource.ClydeHandle;
 +                    if (_resourceCache.TryGetResource(path, out ShaderSourceResource? resource))
 +                    {
-+                        var handle = resource.ClydeHandle;
-+                        System.Console.WriteLine($"[ClydeLighting] Shader '{path}' loaded successfully! Handle={handle}, InLoadedShaders={_loadedShaders.ContainsKey(handle)}");
-+                        return handle;
++                        return resource.ClydeHandle;
 +                    }
-+                    System.Console.WriteLine($"[ClydeLighting] TryGetResource returned false for '{path}'");
 +                }
 +                catch (Exception ex)
 +                {
-+                    System.Console.WriteLine($"[ClydeLighting] Exception in LoadShaderHandle for '{path}': {ex}");
++                    _clydeSawmill.Warning($"Exception loading shader {path}: {ex.Message}");
                  }
  
                  _clydeSawmill.Warning($"Can't load shader {path}\n");
-@@ -318,15 +328,30 @@ namespace Robust.Client.Graphics.Clyde
+@@ -318,15 +325,30 @@ namespace Robust.Client.Graphics.Clyde
              CheckGlError();
              if (_hasGLFloatFramebuffers)
              {
@@ -1121,7 +1188,7 @@ index 4be833c..cec6eb3 100644
              CheckGlError();
  
              BindVertexArray(_occlusionVao.Handle);
-@@ -453,8 +478,22 @@ namespace Robust.Client.Graphics.Clyde
+@@ -453,8 +475,21 @@ namespace Robust.Client.Graphics.Clyde
  
              ApplyLightingFovToBuffer(viewport, eye);
  
@@ -1133,7 +1200,6 @@ index 4be833c..cec6eb3 100644
 +                targetHandle = _enableSoftShadows ? _lightHardShaderHandle : _lightSoftShaderHandle;
 +                if (targetHandle == default || !_loadedShaders.TryGetValue(targetHandle, out loadedLight))
 +                {
-+                    System.Console.WriteLine($"[ClydeLighting] FAILED to find light shader! _enableSoftShadows={_enableSoftShadows}, softHandle={_lightSoftShaderHandle}, hardHandle={_lightHardShaderHandle}, loadedShadersCount={_loadedShaders.Count}");
 +                    ResetBlendFunc();
 +                    IsStencilling = false;
 +                    BindRenderTargetFull(viewport.RenderTarget);
@@ -1146,7 +1212,7 @@ index 4be833c..cec6eb3 100644
              lightShader.Use();
  
              SetupGlobalUniformsImmediate(lightShader, ShadowTexture);
-@@ -570,14 +609,17 @@ namespace Robust.Client.Graphics.Clyde
+@@ -570,14 +605,17 @@ namespace Robust.Client.Graphics.Clyde
              if (_cfg.GetCVar(CVars.LightBlur))
                  BlurRenderTarget(viewport, viewport.LightRenderTarget, viewport.LightBlurTarget, eye, 14f);
  
@@ -1170,7 +1236,7 @@ index 4be833c..cec6eb3 100644
              }
  
              BindRenderTargetFull(viewport.RenderTarget);
-@@ -898,7 +940,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -897,7 +935,10 @@ namespace Robust.Client.Graphics.Clyde
              CalcScreenMatrices(viewport.Size, out var proj, out var view);
              SetProjViewBuffer(proj, view);
  
@@ -1182,7 +1248,7 @@ index 4be833c..cec6eb3 100644
              shader.Use();
  
              SetupGlobalUniformsImmediate(shader, viewport.LightRenderTarget.Texture);
-@@ -959,7 +1004,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -958,7 +999,10 @@ namespace Robust.Client.Graphics.Clyde
              CheckGlError();
              IsBlending = false;
  
@@ -1194,14 +1260,13 @@ index 4be833c..cec6eb3 100644
              shader.Use();
  
              var tex = viewport.WallBleedIntermediateRenderTarget2.Texture;
-@@ -991,7 +1039,13 @@ namespace Robust.Client.Graphics.Clyde
+@@ -990,7 +1034,12 @@ namespace Robust.Client.Graphics.Clyde
  
              // Applies FOV to the final framebuffer.
  
 -            var fovShader = _loadedShaders[_fovShaderHandle].Program;
 +            if (_fovShaderHandle == default || !_loadedShaders.TryGetValue(_fovShaderHandle, out var loadedFov))
 +            {
-+                System.Console.WriteLine($"[ClydeLighting] ApplyFovToBuffer: fovHandle={_fovShaderHandle}, inLoaded={_loadedShaders.ContainsKey(_fovShaderHandle)} -> RETURNING!");
 +                return;
 +            }
 +
@@ -1209,7 +1274,7 @@ index 4be833c..cec6eb3 100644
              fovShader.Use();
  
              SetupGlobalUniformsImmediate(fovShader, FovTexture);
-@@ -1014,7 +1068,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1013,7 +1062,10 @@ namespace Robust.Client.Graphics.Clyde
          {
              // Applies FOV to the lighting framebuffer.
  
@@ -1221,7 +1286,7 @@ index 4be833c..cec6eb3 100644
              fovShader.Use();
  
              SetupGlobalUniformsImmediate(fovShader, FovTexture);
-@@ -1947,6 +2004,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1945,6 +1997,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxShadowcastingLightsChanged(int newValue)
          {
@@ -1232,7 +1297,7 @@ index 4be833c..cec6eb3 100644
              _maxShadowcastingLights = newValue;
              DebugTools.Assert(_maxLights >= _maxShadowcastingLights);
  
-@@ -1979,6 +2040,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1977,6 +2033,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxLightsChanged(int value)
          {
@@ -1244,17 +1309,28 @@ index 4be833c..cec6eb3 100644
              _lightsToRenderList = new LightRenderData[value];
              DebugTools.Assert(_maxLights >= _maxShadowcastingLights);
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs b/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs
-index 1dc619d..632fd50 100644
+index 1dc619dc7..53d1d09cb 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs
-@@ -213,6 +213,7 @@ namespace Robust.Client.Graphics.Clyde
+@@ -212,7 +212,6 @@ namespace Robust.Client.Graphics.Clyde
+ 
                      versionHeader += "#define NO_ARRAY_PRECISION\n";
                  }
- 
-+                versionHeader += "#ifdef FRAGMENT_SHADER\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n#endif\n";
+-
              }
  
              if (_hasGLStandardDerivatives)
+@@ -245,7 +244,9 @@ namespace Robust.Client.Graphics.Clyde
+ 
+             var lib = includeLib ? _shaderLibrary : "";
+             vertexSource = versionHeader + "#define VERTEX_SHADER\n" + lib + vertexSource;
+-            fragmentSource = versionHeader + "#define FRAGMENT_SHADER\n" + lib + fragmentSource;
++            // GLSL ES fragment shaders require a default float precision before the shader body.
++            var fragmentPrecision = _isGLES ? "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\nprecision highp sampler2D;\n#else\nprecision mediump float;\nprecision mediump sampler2D;\n#endif\n" : "";
++            fragmentSource = versionHeader + "#define FRAGMENT_SHADER\n" + fragmentPrecision + lib + fragmentSource;
+ 
+             try
+             {
 @@ -255,9 +256,10 @@ namespace Robust.Client.Graphics.Clyde
                  }
                  catch (ShaderCompilationException e)
@@ -1293,7 +1369,7 @@ index 1dc619d..632fd50 100644
  
                  return program;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs b/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
-index c77add4..221d034 100644
+index 787b9e459..0a7afb2a4 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
 @@ -1,4 +1,4 @@
@@ -1310,8 +1386,21 @@ index c77add4..221d034 100644
          public event Action<WindowRequestClosedEventArgs>? CloseWindow;
          public event Action<WindowDestroyedEventArgs>? DestroyWindow;
          public event Action<WindowContentScaleEventArgs>? OnWindowScaleChanged;
+diff --git a/Robust.Client/Graphics/Clyde/Clyde.cs b/Robust.Client/Graphics/Clyde/Clyde.cs
+index 7c870c3c9..07458a9dc 100644
+--- a/Robust.Client/Graphics/Clyde/Clyde.cs
++++ b/Robust.Client/Graphics/Clyde/Clyde.cs
+@@ -301,7 +301,7 @@ namespace Robust.Client.Graphics.Clyde
+                 _windowing!.GetDescription());
+ 
+             IsBlending = true;
+-            if (_hasGLSrgb && !_isGLES)
++            if (_hasGLSrgb && (!_isGLES || _hasGLSrgbWriteControl))
+             {
+                 GL.Enable(EnableCap.FramebufferSrgb);
+                 CheckGlError();
 diff --git a/Robust.Client/Graphics/Clyde/ClydeHeadless.cs b/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
-index ffc8cd0..1dc1a4e 100644
+index 5699046dc..507dbbed0 100644
 --- a/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
 +++ b/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
 @@ -64,6 +64,7 @@ namespace Robust.Client.Graphics.Clyde
@@ -1323,7 +1412,7 @@ index ffc8cd0..1dc1a4e 100644
          public event Action<WindowDestroyedEventArgs>? DestroyWindow { add { } remove { } }
  
 diff --git a/Robust.Client/Graphics/Clyde/GLContext/GLContextEgl.cs b/Robust.Client/Graphics/Clyde/GLContext/GLContextEgl.cs
-index 9f14125..16841d6 100644
+index 9f1412583..550cfd5bf 100644
 --- a/Robust.Client/Graphics/Clyde/GLContext/GLContextEgl.cs
 +++ b/Robust.Client/Graphics/Clyde/GLContext/GLContextEgl.cs
 @@ -1,4 +1,4 @@
@@ -1332,21 +1421,31 @@ index 9f14125..16841d6 100644
  using System.Collections.Generic;
  using System.Runtime.InteropServices;
  using System.Text;
+@@ -28,7 +28,7 @@ namespace Robust.Client.Graphics.Clyde
+             private void* _eglContext;
+             private void* _eglConfig;
+ 
+-            public override bool HasBrokenWindowSrgb => Clyde._isGLES && OperatingSystem.IsWindows();
++            public override bool HasBrokenWindowSrgb => Clyde._isGLES && (OperatingSystem.IsWindows() || OperatingSystem.IsAndroid());
+ 
+             public GLContextEgl(Clyde clyde) : base(clyde)
+             {
 diff --git a/Robust.Client/Graphics/Clyde/GLContext/GLContextWindow.cs b/Robust.Client/Graphics/Clyde/GLContext/GLContextWindow.cs
-index 55b8bca..c2e6cec 100644
+index 55b8bcace..d0f1108a4 100644
 --- a/Robust.Client/Graphics/Clyde/GLContext/GLContextWindow.cs
 +++ b/Robust.Client/Graphics/Clyde/GLContext/GLContextWindow.cs
-@@ -52,7 +52,7 @@ namespace Robust.Client.Graphics.Clyde
+@@ -52,7 +52,8 @@ namespace Robust.Client.Graphics.Clyde
              }
  
              public override bool RequireWindowGL => true;
 -            // ANGLE does not support main window sRGB.
 +            // ANGLE on Windows does not support main window sRGB.
++            // On Android we verify actual default framebuffer sRGB encoding in DetectOpenGLFeatures.
              public override bool HasBrokenWindowSrgb => Clyde._isGLES && OperatingSystem.IsWindows();
  
              public GLContextWindow(Clyde clyde) : base(clyde)
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/base-default.vert b/Robust.Client/Graphics/Clyde/Shaders/base-default.vert
-index 35e2c40..429d408 100644
+index 35e2c4093..429d408be 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/base-default.vert
 +++ b/Robust.Client/Graphics/Clyde/Shaders/base-default.vert
 @@ -6,11 +6,11 @@
@@ -1367,7 +1466,7 @@ index 35e2c40..429d408 100644
  // Maybe we should merge these CPU side.
  // idk yet.
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/base-raw.vert b/Robust.Client/Graphics/Clyde/Shaders/base-raw.vert
-index 5767744..b8d4e25 100644
+index 576774427..b8d4e25d2 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/base-raw.vert
 +++ b/Robust.Client/Graphics/Clyde/Shaders/base-raw.vert
 @@ -6,9 +6,9 @@
@@ -1384,7 +1483,7 @@ index 5767744..b8d4e25 100644
  // Maybe we should merge these CPU side.
  // idk yet.
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
-index afb8f18..e4c4184 100644
+index afb8f1835..e4c418431 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
 +++ b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
 @@ -10,7 +10,9 @@ void main()
@@ -1399,7 +1498,7 @@ index afb8f18..e4c4184 100644
      // Main body.
  #ifdef HAS_DFDX
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.vert b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.vert
-index 76c0d73..9442690 100644
+index 76c0d73c3..94426904c 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.vert
 +++ b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.vert
 @@ -12,7 +12,7 @@ attribute vec4 aPos;
@@ -1438,7 +1537,7 @@ index 76c0d73..9442690 100644
          // Angle
          targetAngle,
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/winblit.vert b/Robust.Client/Graphics/Clyde/Shaders/winblit.vert
-index 75211d3..a0f5bee 100644
+index 75211d3ba..a0f5bee5a 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/winblit.vert
 +++ b/Robust.Client/Graphics/Clyde/Shaders/winblit.vert
 @@ -10,7 +10,7 @@
@@ -1451,7 +1550,7 @@ index 75211d3..a0f5bee 100644
  void main()
  {
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
-index da4d28f..7ee104a 100644
+index da4d28f69..b9ce90b1f 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
 @@ -1,9 +1,10 @@
@@ -1531,7 +1630,17 @@ index da4d28f..7ee104a 100644
                  case EventWheel ev:
                      ProcessEventWheel(ev);
                      break;
-@@ -162,18 +205,45 @@ internal partial class Clyde
+@@ -95,7 +138,8 @@ internal partial class Clyde
+         private void ProcessEventQuit()
+         {
+             // Interpret quit as closing of the main window.
+-            var window = _clyde._mainWindow!;
++            if (_clyde._mainWindow is not { } window)
++                return;
+             _clyde.SendCloseWindow(window, new WindowRequestClosedEventArgs(window.Handle));
+         }
+ 
+@@ -162,18 +206,45 @@ internal partial class Clyde
                  return;
  
              var button = ConvertSdl3Button(ev.Button);
@@ -1580,7 +1689,7 @@ index da4d28f..7ee104a 100644
  
              _clyde._currentHoveredWindow = windowReg;
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
-index 1b6cdba..af2cb75 100644
+index 1b6cdba42..af2cb75aa 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
 @@ -1,4 +1,4 @@
@@ -1642,7 +1751,7 @@ index 1b6cdba..af2cb75 100644
  
  #if MACOS
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Window.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Window.cs
-index 70fa5ed..51b6061 100644
+index 79cdf03b5..efe3b870d 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Window.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Window.cs
 @@ -1,4 +1,4 @@
@@ -1651,12 +1760,39 @@ index 70fa5ed..51b6061 100644
  using System.Collections.Generic;
  using System.Numerics;
  using System.Runtime.CompilerServices;
-@@ -177,11 +177,10 @@ internal partial class Clyde
+@@ -160,6 +160,26 @@ internal partial class Clyde
+             nint shareWindow,
+             nint shareContext,
+             nint ownerWindow)
++        {
++            var res = CreateSdl3WindowForRendererCore(
++                spec, parameters, shareWindow, shareContext, ownerWindow, allowAndroidSrgb: true);
++            if (res.window == 0 && spec is { Profile: GLContextProfile.Es } && OperatingSystem.IsAndroid())
++            {
++                _sawmill.Warning("Android sRGB GL window creation failed, falling back to linear surface.");
++                res = CreateSdl3WindowForRendererCore(
++                    spec, parameters, shareWindow, shareContext, ownerWindow, allowAndroidSrgb: false);
++            }
++
++            return res;
++        }
++
++        private (nint window, nint context) CreateSdl3WindowForRendererCore(
++            GLContextSpec? spec,
++            WindowCreateParameters parameters,
++            nint shareWindow,
++            nint shareContext,
++            nint ownerWindow,
++            bool allowAndroidSrgb)
+         {
+             var createProps = SDL.SDL_CreateProperties();
+             SDL.SDL_SetBooleanProperty(createProps, SDL.SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+@@ -177,11 +197,10 @@ internal partial class Clyde
                  SDL.SDL_GL_SetAttribute(GLAttr.SDL_GL_STENCIL_SIZE, 8);
                  SDL.SDL_GL_SetAttribute(
                      GLAttr.SDL_GL_FRAMEBUFFER_SRGB_CAPABLE,
 -                    s.Profile == GLContextProfile.Es ? 0 : 1);
-+                    OperatingSystem.IsWindows() && s.Profile == GLContextProfile.Es ? 0 : 1);
++                    s.Profile == GLContextProfile.Es && (OperatingSystem.IsWindows() || (!allowAndroidSrgb && OperatingSystem.IsAndroid())) ? 0 : 1);
  
                  // Steam overlay causes memory leak with multiple double buffered windows.
                  SDL.SDL_GL_SetAttribute(GLAttr.SDL_GL_DOUBLEBUFFER, parameters.Main ? 1 : 0);
@@ -1664,7 +1800,7 @@ index 70fa5ed..51b6061 100644
                  int ctxFlags = 0;
  #if DEBUG
                  ctxFlags |= SDL.SDL_GL_CONTEXT_DEBUG_FLAG;
-@@ -219,6 +218,11 @@ internal partial class Clyde
+@@ -219,6 +238,11 @@ internal partial class Clyde
                      WsiShared.EnsureEglAvailable();
              }
  
@@ -1676,7 +1812,7 @@ index 70fa5ed..51b6061 100644
              if (parameters.Fullscreen)
                  SDL.SDL_SetBooleanProperty(createProps, SDL.SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
  
-@@ -319,7 +323,10 @@ internal partial class Clyde
+@@ -319,7 +343,10 @@ internal partial class Clyde
              SDL.SDL_GL_MakeCurrent(IntPtr.Zero, IntPtr.Zero);
  
              if (parameters.Visible)
@@ -1687,7 +1823,7 @@ index 70fa5ed..51b6061 100644
  
              return (window, glContext);
          }
-@@ -370,6 +377,8 @@ internal partial class Clyde
+@@ -370,6 +397,8 @@ internal partial class Clyde
  
              reg.PixelRatio = reg.FramebufferSize / (Vector2)reg.WindowSize;
  
@@ -1696,7 +1832,7 @@ index 70fa5ed..51b6061 100644
              return reg;
          }
  
-@@ -536,6 +545,25 @@ internal partial class Clyde
+@@ -541,6 +570,25 @@ internal partial class Clyde
              }
          }
  
@@ -1722,7 +1858,7 @@ index 70fa5ed..51b6061 100644
          public unsafe void WindowSwapBuffers(WindowReg window)
          {
              var reg = (Sdl3WindowReg)window;
-@@ -554,13 +582,12 @@ internal partial class Clyde
+@@ -559,13 +607,12 @@ internal partial class Clyde
              var dwmFlush = false;
              var swapInterval = 0;
  
@@ -1738,7 +1874,7 @@ index 70fa5ed..51b6061 100644
                  {
                      var curCtx = SDL.SDL_GL_GetCurrentContext();
                      var curWin = SDL.SDL_GL_GetCurrentWindow();
-@@ -579,13 +606,9 @@ internal partial class Clyde
+@@ -584,13 +631,9 @@ internal partial class Clyde
              SDL.SDL_GL_SwapWindow(windowPtr);
  
  #if WINDOWS
@@ -1754,7 +1890,7 @@ index 70fa5ed..51b6061 100644
  
                  SDL.SDL_GL_SetSwapInterval(swapInterval);
              }
-@@ -660,7 +683,18 @@ internal partial class Clyde
+@@ -672,7 +715,18 @@ internal partial class Clyde
  
          private static void WinThreadStartTextInput(CmdTextInputStart cmd)
          {
@@ -1773,7 +1909,7 @@ index 70fa5ed..51b6061 100644
          }
  
          public void TextInputStop(WindowReg reg)
-@@ -671,6 +705,7 @@ internal partial class Clyde
+@@ -683,6 +737,7 @@ internal partial class Clyde
          private static void WinThreadStopTextInput(CmdTextInputStop cmd)
          {
              SDL.SDL_StopTextInput(cmd.Window);
@@ -1781,7 +1917,7 @@ index 70fa5ed..51b6061 100644
          }
  
          public void ClipboardSetText(WindowReg mainWindow, string text)
-@@ -715,6 +750,11 @@ internal partial class Clyde
+@@ -727,6 +782,11 @@ internal partial class Clyde
                      return windowReg;
              }
  
@@ -1794,7 +1930,7 @@ index 70fa5ed..51b6061 100644
          }
  
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.cs
-index a02709b..d57ddf6 100644
+index a02709bfa..d57ddf6d7 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.cs
 @@ -1,4 +1,4 @@
@@ -1812,10 +1948,45 @@ index a02709b..d57ddf6 100644
              if (!res)
              {
 diff --git a/Robust.Client/Graphics/Drawing/DrawingHandleScreen.cs b/Robust.Client/Graphics/Drawing/DrawingHandleScreen.cs
-index 1f5c193..27a25f6 100644
+index 707e9cb04..37f7eb4d8 100644
 --- a/Robust.Client/Graphics/Drawing/DrawingHandleScreen.cs
 +++ b/Robust.Client/Graphics/Drawing/DrawingHandleScreen.cs
-@@ -154,6 +154,9 @@ namespace Robust.Client.Graphics
+@@ -107,18 +107,28 @@ namespace Robust.Client.Graphics
+             DrawTextureRectRegion(texture, rect, null, modulate);
+         }
+ 
+-        public override void DrawCircle(Vector2 position, float radius, Color color, bool filled = true)
+-        {
+-            const int segments = 64;
+-            Span<Vector2> buffer = stackalloc Vector2[segments + 1];
++        private static readonly Vector2[] UnitCircle64 = BuildUnitCircle(64);
+ 
++        private static Vector2[] BuildUnitCircle(int segments)
++        {
++            var pts = new Vector2[segments + 1];
+             for (var i = 0; i <= segments; i++)
+             {
+                 var angle = i / (float) segments * Math.Tau;
+                 var (sin, cos) = Math.SinCos(angle);
+-                var pos = new Vector2((float) sin, (float) cos);
++                pts[i] = new Vector2((float) sin, (float) cos);
++            }
++            return pts;
++        }
+ 
+-                buffer[i] = position + pos * radius;
++        public override void DrawCircle(Vector2 position, float radius, Color color, bool filled = true)
++        {
++            var unit = UnitCircle64;
++            Span<Vector2> buffer = stackalloc Vector2[unit.Length];
++
++            for (var i = 0; i < unit.Length; i++)
++            {
++                buffer[i] = position + unit[i] * radius;
+             }
+ 
+             DrawPrimitiveTopology type = filled ? DrawPrimitiveTopology.TriangleFan : DrawPrimitiveTopology.LineStrip;
+@@ -156,6 +166,9 @@ namespace Robust.Client.Graphics
          public Vector2 DrawString(Font font, Vector2 pos, string str)
              => DrawString(font, pos, str, Color.White);
  
@@ -1826,7 +1997,7 @@ index 1f5c193..27a25f6 100644
          {
              var advanceTotal = Vector2.Zero;
 diff --git a/Robust.Client/Graphics/IClydeInternal.cs b/Robust.Client/Graphics/IClydeInternal.cs
-index 388522f..6d889cf 100644
+index 388522f31..6d889cfb5 100644
 --- a/Robust.Client/Graphics/IClydeInternal.cs
 +++ b/Robust.Client/Graphics/IClydeInternal.cs
 @@ -32,6 +32,7 @@ namespace Robust.Client.Graphics
@@ -1838,7 +2009,7 @@ index 388522f..6d889cf 100644
          event Action<WindowDestroyedEventArgs> DestroyWindow;
  
 diff --git a/Robust.Client/Graphics/RSI/RSI.State.cs b/Robust.Client/Graphics/RSI/RSI.State.cs
-index 87b3f7d..8f6f9f5 100644
+index 87b3f7db3..8f6f9f528 100644
 --- a/Robust.Client/Graphics/RSI/RSI.State.cs
 +++ b/Robust.Client/Graphics/RSI/RSI.State.cs
 @@ -95,17 +95,28 @@ namespace Robust.Client.Graphics
@@ -1874,7 +2045,7 @@ index 87b3f7d..8f6f9f5 100644
  
              /// <summary>
 diff --git a/Robust.Client/Input/InputManager.cs b/Robust.Client/Input/InputManager.cs
-index e4aeda9..8c71340 100644
+index 2ed826b59..c0d137243 100644
 --- a/Robust.Client/Input/InputManager.cs
 +++ b/Robust.Client/Input/InputManager.cs
 @@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
@@ -1885,7 +2056,7 @@ index e4aeda9..8c71340 100644
  using Robust.Shared.Collections;
  using Robust.Shared.Console;
  using Robust.Shared.ContentPack;
-@@ -237,6 +238,34 @@ namespace Robust.Client.Input
+@@ -235,6 +236,34 @@ namespace Robust.Client.Input
                  return;
              }
  
@@ -1920,7 +2091,7 @@ index e4aeda9..8c71340 100644
              _keysPressed[(int)args.Key] = true;
  
              PackedKeyCombo matchedCombo = default;
-@@ -269,9 +298,13 @@ namespace Robust.Client.Input
+@@ -267,9 +296,13 @@ namespace Robust.Client.Input
                      }
                      else if (PackedIsSubPattern(matchedCombo, binding.PackedKeyCombo))
                      {
@@ -1935,7 +2106,7 @@ index e4aeda9..8c71340 100644
                          }
                          else
                          {
-@@ -331,6 +364,11 @@ namespace Robust.Client.Input
+@@ -329,6 +362,11 @@ namespace Robust.Client.Input
                  return;
              }
  
@@ -1949,7 +2120,7 @@ index e4aeda9..8c71340 100644
              var hasCanFocus = false;
 diff --git a/Robust.Client/Input/TouchFingerEventArgs.cs b/Robust.Client/Input/TouchFingerEventArgs.cs
 new file mode 100644
-index 0000000..c139d8f
+index 000000000..c139d8f4c
 --- /dev/null
 +++ b/Robust.Client/Input/TouchFingerEventArgs.cs
 @@ -0,0 +1,27 @@
@@ -1981,7 +2152,7 @@ index 0000000..c139d8f
 +    }
 +}
 diff --git a/Robust.Client/Map/ClydeTileDefinitionManager.cs b/Robust.Client/Map/ClydeTileDefinitionManager.cs
-index 2199b86..43f96c7 100644
+index 2199b867d..43f96c78b 100644
 --- a/Robust.Client/Map/ClydeTileDefinitionManager.cs
 +++ b/Robust.Client/Map/ClydeTileDefinitionManager.cs
 @@ -116,23 +116,34 @@ namespace Robust.Client.Map
@@ -2174,8 +2345,93 @@ index 2199b86..43f96c7 100644
              _tileRegions = tileRegs.ToFrozenDictionary();
              _tileTextureAtlas = Texture.LoadFromImage(sheet, "Tile Atlas");
              _sawmill.Debug($"Tile atlas took {sw.Elapsed} to build");
+diff --git a/Robust.Client/Network/Transfer/ClientTransferManager.cs b/Robust.Client/Network/Transfer/ClientTransferManager.cs
+index 4f3af82a3..01132d44b 100644
+--- a/Robust.Client/Network/Transfer/ClientTransferManager.cs
++++ b/Robust.Client/Network/Transfer/ClientTransferManager.cs
+@@ -15,7 +15,10 @@ internal sealed class ClientTransferManager : BaseTransferManager, ITransferMana
+ {
+     private readonly IClientNetManager _netManager;
+     private readonly IConfigurationManager _cfg;
++    private readonly ITaskManager _taskManager;
+     private BaseTransferImpl? _transferImpl;
++    private volatile bool _clientInitDone;
++    private bool _clientHandshakeDispatched;
+ 
+     public event Action? ClientHandshakeComplete;
+ 
+@@ -27,6 +30,7 @@ internal sealed class ClientTransferManager : BaseTransferManager, ITransferMana
+         : base(logManager, NetMessageAccept.Client, taskManager)
+     {
+         _netManager = netManager;
++        _taskManager = taskManager;
+         _cfg = cfg;
+     }
+ 
+@@ -49,8 +53,21 @@ internal sealed class ClientTransferManager : BaseTransferManager, ITransferMana
+         _netManager.Disconnect += OnNetDisconnect;
+     }
+ 
++    public bool IsClientHandshakePending => _transferImpl is ClientTransferImplWebSocket && !_clientHandshakeDispatched;
++
++    public bool PollClientHandshakeComplete()
++    {
++        if (!_clientInitDone || _clientHandshakeDispatched)
++            return false;
++
++        TryDispatchClientHandshakeComplete();
++        return true;
++    }
++
+     private void OnNetDisconnect(object? sender, NetDisconnectedArgs e)
+     {
++        _clientInitDone = false;
++        _clientHandshakeDispatched = false;
+         _transferImpl?.Dispose();
+         _transferImpl = null;
+     }
+@@ -72,9 +89,38 @@ internal sealed class ClientTransferManager : BaseTransferManager, ITransferMana
+             impl = new TransferImplLidgren(Sawmill, message.MsgChannel, this, _netManager);
+         }
+ 
++        _clientInitDone = false;
++        _clientHandshakeDispatched = false;
+         _transferImpl = impl;
+-        await _transferImpl.ClientInit(default);
+ 
++        try
++        {
++            var initTask = _transferImpl.ClientInit(default);
++            if (initTask.IsCompleted)
++            {
++                await initTask;
++                _clientInitDone = true;
++                TryDispatchClientHandshakeComplete();
++                return;
++            }
++
++            await initTask.ConfigureAwait(false);
++            _clientInitDone = true;
++            _taskManager.RunOnMainThread(TryDispatchClientHandshakeComplete);
++        }
++        catch (Exception e)
++        {
++            Sawmill.Error($"Error initializing transfer channel: {e}");
++            message.MsgChannel.Disconnect("Transfer initialization failed");
++        }
++    }
++
++    private void TryDispatchClientHandshakeComplete()
++    {
++        if (!_clientInitDone || _clientHandshakeDispatched)
++            return;
++
++        _clientHandshakeDispatched = true;
+         ClientHandshakeComplete?.Invoke();
+     }
+ 
 diff --git a/Robust.Client/Robust.Client.csproj b/Robust.Client/Robust.Client.csproj
-index 6ee0278..a3b0fef 100644
+index a69bfe239..421af2cc0 100644
 --- a/Robust.Client/Robust.Client.csproj
 +++ b/Robust.Client/Robust.Client.csproj
 @@ -1,9 +1,9 @@
@@ -2191,7 +2447,7 @@ index 6ee0278..a3b0fef 100644
      <NoWarn>NU1701;CA1416</NoWarn>
      <OutputPath>../bin/Client</OutputPath>
 diff --git a/Robust.Client/UserInterface/Control.Layout.cs b/Robust.Client/UserInterface/Control.Layout.cs
-index 2c7ef9c..d7f4f36 100644
+index 2c7ef9c72..d7f4f36ca 100644
 --- a/Robust.Client/UserInterface/Control.Layout.cs
 +++ b/Robust.Client/UserInterface/Control.Layout.cs
 @@ -40,6 +40,7 @@ namespace Robust.Client.UserInterface
@@ -2234,7 +2490,7 @@ index 2c7ef9c..d7f4f36 100644
              switch (HorizontalAlignment)
              {
 diff --git a/Robust.Client/UserInterface/Controllers/UserInterfaceManager.Controllers.cs b/Robust.Client/UserInterface/Controllers/UserInterfaceManager.Controllers.cs
-index 9ed8f51..f84eaed 100644
+index 9ed8f5198..f84eaedd9 100644
 --- a/Robust.Client/UserInterface/Controllers/UserInterfaceManager.Controllers.cs
 +++ b/Robust.Client/UserInterface/Controllers/UserInterfaceManager.Controllers.cs
 @@ -1,4 +1,4 @@
@@ -2260,7 +2516,7 @@ index 9ed8f51..f84eaed 100644
      }
  
 diff --git a/Robust.Client/UserInterface/Controls/ItemList.cs b/Robust.Client/UserInterface/Controls/ItemList.cs
-index d3cce98..771b5b7 100644
+index d3cce9847..771b5b772 100644
 --- a/Robust.Client/UserInterface/Controls/ItemList.cs
 +++ b/Robust.Client/UserInterface/Controls/ItemList.cs
 @@ -646,6 +646,13 @@ namespace Robust.Client.UserInterface.Controls
@@ -2278,7 +2534,7 @@ index d3cce98..771b5b7 100644
          private int _getScrollSpeed()
          {
 diff --git a/Robust.Client/UserInterface/Controls/LineEdit.cs b/Robust.Client/UserInterface/Controls/LineEdit.cs
-index 7aff690..5bafdfc 100644
+index 7aff69015..5bafdfc23 100644
 --- a/Robust.Client/UserInterface/Controls/LineEdit.cs
 +++ b/Robust.Client/UserInterface/Controls/LineEdit.cs
 @@ -336,9 +336,12 @@ namespace Robust.Client.UserInterface.Controls
@@ -2295,7 +2551,7 @@ index 7aff690..5bafdfc 100644
              OnTextTyped?.Invoke(args);
          }
 diff --git a/Robust.Client/UserInterface/Controls/OutputPanel.cs b/Robust.Client/UserInterface/Controls/OutputPanel.cs
-index 7242443..2780de2 100644
+index 2ea5853fc..bda3f02ab 100644
 --- a/Robust.Client/UserInterface/Controls/OutputPanel.cs
 +++ b/Robust.Client/UserInterface/Controls/OutputPanel.cs
 @@ -261,6 +261,12 @@ namespace Robust.Client.UserInterface.Controls
@@ -2312,7 +2568,7 @@ index 7242443..2780de2 100644
          {
              base.Resized();
 diff --git a/Robust.Client/UserInterface/Controls/ScrollBar.cs b/Robust.Client/UserInterface/Controls/ScrollBar.cs
-index 7d5d1b2..0f138aa 100644
+index 7d5d1b2ef..0f138aa46 100644
 --- a/Robust.Client/UserInterface/Controls/ScrollBar.cs
 +++ b/Robust.Client/UserInterface/Controls/ScrollBar.cs
 @@ -108,7 +108,22 @@ namespace Robust.Client.UserInterface.Controls
@@ -2340,7 +2596,7 @@ index 7d5d1b2..0f138aa 100644
  
              _grabData = (args.RelativePixelPosition, Value);
 diff --git a/Robust.Client/UserInterface/Controls/SpriteView.cs b/Robust.Client/UserInterface/Controls/SpriteView.cs
-index ddf069d..e64292e 100644
+index ddf069da6..e64292ec1 100644
 --- a/Robust.Client/UserInterface/Controls/SpriteView.cs
 +++ b/Robust.Client/UserInterface/Controls/SpriteView.cs
 @@ -227,37 +227,44 @@ namespace Robust.Client.UserInterface.Controls
@@ -2416,7 +2672,7 @@ index ddf069d..e64292e 100644
  
          private bool ResolveEntity(
 diff --git a/Robust.Client/UserInterface/Controls/TextEdit.cs b/Robust.Client/UserInterface/Controls/TextEdit.cs
-index 72d61cb..d432c59 100644
+index 72d61cbe3..d432c594d 100644
 --- a/Robust.Client/UserInterface/Controls/TextEdit.cs
 +++ b/Robust.Client/UserInterface/Controls/TextEdit.cs
 @@ -1,4 +1,4 @@
@@ -2435,7 +2691,7 @@ index 72d61cb..d432c59 100644
          _blink.Reset();
          EnsureCursorVisible();
 diff --git a/Robust.Client/UserInterface/CustomControls/DefaultWindow.xaml.cs b/Robust.Client/UserInterface/CustomControls/DefaultWindow.xaml.cs
-index 5be710c..41de673 100644
+index 5be710c83..41de6738f 100644
 --- a/Robust.Client/UserInterface/CustomControls/DefaultWindow.xaml.cs
 +++ b/Robust.Client/UserInterface/CustomControls/DefaultWindow.xaml.cs
 @@ -58,7 +58,7 @@ namespace Robust.Client.UserInterface.CustomControls
@@ -2466,7 +2722,7 @@ index 5be710c..41de673 100644
                  mode = DragMode.Move;
              }
 diff --git a/Robust.Client/UserInterface/IUserInterfaceManagerInternal.cs b/Robust.Client/UserInterface/IUserInterfaceManagerInternal.cs
-index 29c54bc..a21a747 100644
+index 29c54bc48..a21a747e4 100644
 --- a/Robust.Client/UserInterface/IUserInterfaceManagerInternal.cs
 +++ b/Robust.Client/UserInterface/IUserInterfaceManagerInternal.cs
 @@ -29,6 +29,7 @@ namespace Robust.Client.UserInterface
@@ -2477,17 +2733,653 @@ index 29c54bc..a21a747 100644
  
          void TextEntered(TextEnteredEventArgs textEnteredEvent);
  
-diff --git a/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
+diff --git a/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs
 new file mode 100644
-index 0000000..8bc0ad6
+index 000000000..60f778ee6
 --- /dev/null
-+++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
-@@ -0,0 +1,1144 @@
++++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs
+@@ -0,0 +1,627 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Globalization;
 +using System.IO;
 +using System.Numerics;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using Robust.Client.Graphics;
++using Robust.Client.Input;
++using Robust.Client.UserInterface.Controls;
++using Robust.Shared;
++using Robust.Shared.Input;
++using Robust.Shared.Maths;
++using Robust.Shared.Utility;
++
++namespace Robust.Client.UserInterface.Mobile;
++
++public sealed partial class MobileControlsOverlay
++{
++    private const string ServerLayoutsFileName = "mobile_server_layouts.json";
++    private const int MaxServerControls = 32;
++
++    private static readonly HashSet<string> ProtectedButtonIds = new(StringComparer.OrdinalIgnoreCase)
++    {
++        "edit",
++        "hide",
++        "esc",
++        "keyb"
++    };
++
++    private static readonly JsonSerializerOptions JsonOptions = new()
++    {
++        WriteIndented = true,
++        PropertyNameCaseInsensitive = true
++    };
++
++    private readonly PanelContainer _serverPromptPanel = new() { Visible = false };
++    private readonly Label _serverPromptTitle = new()
++    {
++        Text = "SERVER CUSTOM CONTROLS",
++        FontColorOverride = new Color(255, 215, 0),
++        HorizontalAlignment = HAlignment.Center
++    };
++    private readonly Label _serverPromptDesc = new()
++    {
++        Text = string.Empty,
++        HorizontalAlignment = HAlignment.Center
++    };
++
++    private readonly Dictionary<string, Vector2> _pendingNormalizedPositions = new(StringComparer.OrdinalIgnoreCase);
++
++    private string? _currentServerKey;
++    private bool _usingServerLayout;
++    private string _activeServerLayoutHash = string.Empty;
++    private ServerLayoutPreset? _activeServerPreset;
++    private ServerLayoutPreset? _pendingServerPreset;
++    private string _pendingServerHash = string.Empty;
++    private bool _serverLayoutChecked;
++
++    private sealed class ServerLayoutRecord
++    {
++        public string Decision { get; set; } = string.Empty;
++        public string ServerLayoutHash { get; set; } = string.Empty;
++        public string? SerializedLayout { get; set; }
++    }
++
++    private sealed class ServerControlEntry
++    {
++        public string Id { get; set; } = string.Empty;
++        public string? Label { get; set; }
++        public string? Key { get; set; }
++        public string? Special { get; set; }
++        public float? X { get; set; }
++        public float? Y { get; set; }
++        public float? Size { get; set; }
++        public string? Accent { get; set; }
++        public bool? Toggle { get; set; }
++    }
++
++    private sealed class ServerLayoutPreset
++    {
++        public string? Name { get; set; }
++        public bool ReplaceDefaults { get; set; }
++        public List<ServerControlEntry> Controls { get; set; } = new();
++        public List<string> Hide { get; set; } = new();
++    }
++
++    private void InitializeServerLayoutPrompt()
++    {
++        _serverPromptPanel.PanelOverride = new StyleBoxFlat
++        {
++            BackgroundColor = new Color(18, 22, 32, 248),
++            BorderColor = new Color(255, 215, 0, 240),
++            BorderThickness = new Thickness(2)
++        };
++        _modalOverlay.AddChild(_serverPromptPanel);
++
++        var root = new BoxContainer
++        {
++            Orientation = BoxContainer.LayoutOrientation.Vertical,
++            SeparationOverride = 10,
++            Margin = new Thickness(16, 14)
++        };
++        _serverPromptPanel.AddChild(root);
++
++        root.AddChild(_serverPromptTitle);
++        root.AddChild(_serverPromptDesc);
++
++        var note = new Label
++        {
++            Text = "Applies only to this server. Your global layout stays untouched.",
++            FontColorOverride = new Color(185, 195, 210),
++            HorizontalAlignment = HAlignment.Center
++        };
++        root.AddChild(note);
++
++        var btnRow = new BoxContainer
++        {
++            Orientation = BoxContainer.LayoutOrientation.Horizontal,
++            SeparationOverride = 12,
++            HorizontalAlignment = HAlignment.Center,
++            Margin = new Thickness(0, 8, 0, 0)
++        };
++        root.AddChild(btnRow);
++
++        var declineBtn = new Button { Text = "DECLINE (KEEP MINE)", MinSize = new Vector2(170, 40) };
++        declineBtn.OnPressed += _ => DeclinePendingServerLayout();
++        btnRow.AddChild(declineBtn);
++
++        var acceptBtn = new Button { Text = "ACCEPT LAYOUT", MinSize = new Vector2(170, 40) };
++        acceptBtn.OnPressed += _ => AcceptPendingServerLayout();
++        btnRow.AddChild(acceptBtn);
++
++        _client.RunLevelChanged += OnClientRunLevelChanged;
++        if (_client.RunLevel == ClientRunLevel.InGame)
++        {
++            EvaluateServerMobileLayout();
++        }
++    }
++
++    private void OnClientRunLevelChanged(object? sender, RunLevelChangedEventArgs args)
++    {
++        if (args.NewLevel == ClientRunLevel.Initialize)
++        {
++            _serverLayoutChecked = false;
++            return;
++        }
++
++        if (args.NewLevel == ClientRunLevel.InGame)
++        {
++            EvaluateServerMobileLayout();
++        }
++    }
++
++    private void EvaluateServerMobileLayout()
++    {
++        if (_serverLayoutChecked)
++            return;
++        _serverLayoutChecked = true;
++
++        if (!TryLoadServerLayoutJson(out var rawJson))
++            return;
++
++        if (!TryParseServerLayoutPreset(rawJson, out var preset, out var hash))
++            return;
++
++        _currentServerKey = ResolveServerKey();
++        var store = LoadServerLayoutsStore();
++        if (store.TryGetValue(_currentServerKey, out var record) &&
++            string.Equals(record.ServerLayoutHash, hash, StringComparison.Ordinal))
++        {
++            if (string.Equals(record.Decision, "accepted", StringComparison.Ordinal))
++            {
++                _activeServerPreset = preset;
++                _activeServerLayoutHash = hash;
++                _usingServerLayout = true;
++                UpdateServerLayoutBanner();
++
++                if (!string.IsNullOrEmpty(record.SerializedLayout))
++                {
++                    RestoreDefaultButtons();
++                    ApplySerializedLayout(record.SerializedLayout);
++                    InvalidateArrange();
++                }
++                else
++                {
++                    ApplyServerPreset(preset, hash);
++                }
++            }
++            return;
++        }
++
++        ShowServerLayoutPrompt(preset, hash);
++    }
++
++    private string ResolveServerKey()
++    {
++        if (AppDomain.CurrentDomain.GetData("SS14_SERVER_KEY") is string key && !string.IsNullOrWhiteSpace(key))
++            return key.Trim().ToLowerInvariant();
++
++        var name = _client.GameInfo?.ServerName;
++        return !string.IsNullOrWhiteSpace(name) ? name.Trim().ToLowerInvariant() : "default";
++    }
++
++    private bool TryLoadServerLayoutJson(out string rawJson)
++    {
++        rawJson = string.Empty;
++        try
++        {
++            if (_res.TryContentFileRead(new ResPath("/mobile_layout.json"), out var stream))
++            {
++                using (stream)
++                using (var reader = new StreamReader(stream, Encoding.UTF8))
++                {
++                    rawJson = reader.ReadToEnd();
++                    if (!string.IsNullOrWhiteSpace(rawJson))
++                        return true;
++                }
++            }
++        }
++        catch { }
++
++        if (AppDomain.CurrentDomain.GetData("SS14_SERVER_MOBILE_LAYOUT") is string infoJson &&
++            !string.IsNullOrWhiteSpace(infoJson))
++        {
++            rawJson = infoJson;
++            return true;
++        }
++
++        return false;
++    }
++
++    private static bool TryParseServerLayoutPreset(string rawJson, out ServerLayoutPreset preset, out string hash)
++    {
++        preset = new ServerLayoutPreset();
++        hash = string.Empty;
++
++        try
++        {
++            using var doc = JsonDocument.Parse(rawJson);
++            var root = doc.RootElement;
++            if (root.ValueKind != JsonValueKind.Object)
++                return false;
++
++            if (root.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
++                preset.Name = nameEl.GetString();
++
++            if (root.TryGetProperty("replace_defaults", out var repEl) &&
++                (repEl.ValueKind == JsonValueKind.True || repEl.ValueKind == JsonValueKind.False))
++            {
++                preset.ReplaceDefaults = repEl.GetBoolean();
++            }
++
++            if (root.TryGetProperty("hide", out var hideEl) && hideEl.ValueKind == JsonValueKind.Array)
++            {
++                foreach (var item in hideEl.EnumerateArray())
++                {
++                    if (item.ValueKind == JsonValueKind.String)
++                    {
++                        var id = item.GetString()?.Trim();
++                        if (!string.IsNullOrEmpty(id) && !ProtectedButtonIds.Contains(id))
++                            preset.Hide.Add(id);
++                    }
++                }
++            }
++
++            if (root.TryGetProperty("controls", out var ctrlsEl) && ctrlsEl.ValueKind == JsonValueKind.Array)
++            {
++                foreach (var item in ctrlsEl.EnumerateArray())
++                {
++                    if (item.ValueKind != JsonValueKind.Object)
++                        continue;
++                    if (preset.Controls.Count >= MaxServerControls)
++                        break;
++
++                    var id = item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String
++                        ? idEl.GetString()?.Trim()
++                        : null;
++                    if (string.IsNullOrEmpty(id) || ProtectedButtonIds.Contains(id))
++                        continue;
++
++                    var entry = new ServerControlEntry
++                    {
++                        Id = SanitizeToken(id),
++                        Label = item.TryGetProperty("label", out var lEl) && lEl.ValueKind == JsonValueKind.String
++                            ? SanitizeToken(lEl.GetString() ?? "")
++                            : null,
++                        Key = item.TryGetProperty("key", out var kEl) && kEl.ValueKind == JsonValueKind.String
++                            ? kEl.GetString()?.Trim()
++                            : null,
++                        Special = item.TryGetProperty("special", out var spEl) && spEl.ValueKind == JsonValueKind.String
++                            ? spEl.GetString()?.Trim()
++                            : null,
++                        X = item.TryGetProperty("x", out var xEl) && xEl.TryGetSingle(out var xv) && float.IsFinite(xv) ? xv : null,
++                        Y = item.TryGetProperty("y", out var yEl) && yEl.TryGetSingle(out var yv) && float.IsFinite(yv) ? yv : null,
++                        Size = item.TryGetProperty("size", out var sEl) && sEl.TryGetSingle(out var sv) && float.IsFinite(sv)
++                            ? Math.Clamp(sv, 32f, 96f)
++                            : null,
++                        Accent = item.TryGetProperty("accent", out var aEl) && aEl.ValueKind == JsonValueKind.String
++                            ? aEl.GetString()?.Trim()
++                            : null,
++                        Toggle = item.TryGetProperty("toggle", out var tEl) &&
++                                 (tEl.ValueKind == JsonValueKind.True || tEl.ValueKind == JsonValueKind.False)
++                            ? tEl.GetBoolean()
++                            : null
++                    };
++
++                    if (!string.IsNullOrEmpty(entry.Id))
++                        preset.Controls.Add(entry);
++                }
++            }
++
++            if (preset.Controls.Count == 0 && preset.Hide.Count == 0 && !preset.ReplaceDefaults)
++                return false;
++
++            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawJson.Trim()));
++            hash = Convert.ToHexString(bytes);
++            return true;
++        }
++        catch
++        {
++            return false;
++        }
++    }
++
++    private static string SanitizeToken(string value)
++    {
++        return value.Replace(";", "").Replace(":", "").Trim();
++    }
++
++    private void ShowServerLayoutPrompt(ServerLayoutPreset preset, string hash)
++    {
++        _pendingServerPreset = preset;
++        _pendingServerHash = hash;
++
++        var title = string.IsNullOrWhiteSpace(preset.Name) ? "Server Custom Controls" : preset.Name;
++        _serverPromptDesc.Text = $"\"{title}\" ({preset.Controls.Count} controls)";
++
++        _dialogPanel.Visible = false;
++        _serverPromptPanel.Visible = true;
++        _modalOverlay.Visible = true;
++        InvalidateArrange();
++    }
++
++    private void AcceptPendingServerLayout()
++    {
++        var preset = _pendingServerPreset;
++        var hash = _pendingServerHash;
++        _pendingServerPreset = null;
++        _pendingServerHash = string.Empty;
++        CloseModalDialog();
++
++        if (preset == null || string.IsNullOrEmpty(hash))
++            return;
++
++        ApplyServerPreset(preset, hash);
++    }
++
++    private void DeclinePendingServerLayout()
++    {
++        var hash = _pendingServerHash;
++        _pendingServerPreset = null;
++        _pendingServerHash = string.Empty;
++        CloseModalDialog();
++
++        if (string.IsNullOrEmpty(hash))
++            return;
++
++        _currentServerKey ??= ResolveServerKey();
++        var store = LoadServerLayoutsStore();
++        store[_currentServerKey] = new ServerLayoutRecord
++        {
++            Decision = "declined",
++            ServerLayoutHash = hash
++        };
++        SaveServerLayoutsStore(store);
++    }
++
++    private void RevertToGlobalLayout()
++    {
++        if (!_usingServerLayout)
++            return;
++
++        _currentServerKey ??= ResolveServerKey();
++        var store = LoadServerLayoutsStore();
++        store[_currentServerKey] = new ServerLayoutRecord
++        {
++            Decision = "declined",
++            ServerLayoutHash = _activeServerLayoutHash
++        };
++        SaveServerLayoutsStore(store);
++
++        _usingServerLayout = false;
++        _activeServerPreset = null;
++        _activeServerLayoutHash = string.Empty;
++        _pendingNormalizedPositions.Clear();
++        UpdateServerLayoutBanner();
++
++        RestoreDefaultButtons();
++        LoadSavedLayout();
++        InvalidateArrange();
++    }
++
++    private void ApplyServerPreset(ServerLayoutPreset preset, string hash)
++    {
++        _usingServerLayout = true;
++        _activeServerPreset = preset;
++        _activeServerLayoutHash = hash;
++        _pendingNormalizedPositions.Clear();
++        UpdateServerLayoutBanner();
++
++        RestoreDefaultButtons();
++
++        var keepIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
++        foreach (var ctrl in preset.Controls)
++        {
++            if (ctrl.Id.Equals("stick", StringComparison.OrdinalIgnoreCase))
++            {
++                if (ctrl.X.HasValue && ctrl.Y.HasValue)
++                    SetControlPresetPosition("stick", ctrl.X.Value, ctrl.Y.Value);
++                continue;
++            }
++
++            keepIds.Add(ctrl.Id);
++            var parsedKey = !string.IsNullOrEmpty(ctrl.Key) && Enum.TryParse<Keyboard.Key>(ctrl.Key, true, out var k)
++                ? (Keyboard.Key?)k
++                : null;
++            var parsedSpecial = !string.IsNullOrEmpty(ctrl.Special) &&
++                                Enum.TryParse<PojavSpecialAction>(ctrl.Special, true, out var sp)
++                ? sp
++                : PojavSpecialAction.None;
++
++            var accentColor = TryParseHexColor(ctrl.Accent, out var parsedAccent) ? parsedAccent : (Color?)null;
++            var btn = _allButtons.Find(b => b.Id.Equals(ctrl.Id, StringComparison.OrdinalIgnoreCase));
++            if (btn == null)
++            {
++                var label = !string.IsNullOrWhiteSpace(ctrl.Label) ? ctrl.Label : ctrl.Id.ToUpperInvariant();
++                btn = CreateButton(label, parsedKey, parsedSpecial, ctrl.Id, isCustom: true, accent: accentColor, isToggle: ctrl.Toggle ?? false);
++                btn.IsEditMode = IsEditMode;
++            }
++            else
++            {
++                if (!string.IsNullOrWhiteSpace(ctrl.Label))
++                    btn.Text = ctrl.Label;
++                if (parsedKey.HasValue)
++                    btn.ActionKey = parsedKey.Value;
++                if (parsedSpecial != PojavSpecialAction.None)
++                    btn.SpecialAction = parsedSpecial;
++                if (accentColor.HasValue)
++                    btn.AccentColor = accentColor.Value;
++                if (ctrl.Toggle.HasValue)
++                    btn.IsToggle = ctrl.Toggle.Value;
++            }
++
++            if (ctrl.Size.HasValue)
++                btn.CustomSize = ctrl.Size.Value;
++
++            if (ctrl.X.HasValue && ctrl.Y.HasValue)
++                SetControlPresetPosition(btn.Id, ctrl.X.Value, ctrl.Y.Value);
++        }
++
++        if (preset.ReplaceDefaults)
++        {
++            foreach (var defBtn in _defaultButtons)
++            {
++                if (!ProtectedButtonIds.Contains(defBtn.Id) && !keepIds.Contains(defBtn.Id))
++                    _deletedButtonIds.Add(defBtn.Id);
++            }
++        }
++
++        foreach (var delId in preset.Hide)
++        {
++            if (!ProtectedButtonIds.Contains(delId))
++                _deletedButtonIds.Add(delId);
++        }
++
++        for (int i = _allButtons.Count - 1; i >= 0; i--)
++        {
++            var btn = _allButtons[i];
++            if (_deletedButtonIds.Contains(btn.Id))
++            {
++                _allButtons.RemoveAt(i);
++                _clusterContainer.RemoveChild(btn);
++            }
++        }
++
++        SaveAcceptedServerLayout(SerializeCurrentLayout());
++        InvalidateArrange();
++    }
++
++    private static bool TryParseHexColor(string? hex, out Color color)
++    {
++        color = default;
++        if (string.IsNullOrWhiteSpace(hex))
++            return false;
++
++        var span = hex.AsSpan().Trim();
++        if (span.StartsWith("#"))
++            span = span[1..];
++
++        if (span.Length == 6 &&
++            byte.TryParse(span[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r) &&
++            byte.TryParse(span[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g) &&
++            byte.TryParse(span[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
++        {
++            color = new Color(r, g, b);
++            return true;
++        }
++
++        if (span.Length == 8 &&
++            byte.TryParse(span[..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var r8) &&
++            byte.TryParse(span[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var g8) &&
++            byte.TryParse(span[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b8) &&
++            byte.TryParse(span[6..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var a8))
++        {
++            color = new Color(r8, g8, b8, a8);
++            return true;
++        }
++
++        return false;
++    }
++
++    private void SetControlPresetPosition(string id, float x, float y)
++    {
++        if (x >= 0f && x <= 1.0f && y >= 0f && y <= 1.0f)
++        {
++            _pendingNormalizedPositions[id] = new Vector2(x, y);
++            return;
++        }
++
++        var pxPos = new Vector2(Math.Max(0f, x), Math.Max(0f, y));
++        if (id.Equals("stick", StringComparison.OrdinalIgnoreCase))
++        {
++            _thumbstick.CustomPosition = pxPos;
++            return;
++        }
++
++        var btn = _allButtons.Find(b => b.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
++        if (btn != null)
++            btn.CustomPosition = pxPos;
++    }
++
++    private void ApplyPendingNormalizedPositions(Vector2 viewport)
++    {
++        if (_pendingNormalizedPositions.Count == 0 || viewport.X <= 10f || viewport.Y <= 10f)
++            return;
++
++        foreach (var (id, norm) in _pendingNormalizedPositions)
++        {
++            var pos = new Vector2(norm.X * viewport.X, norm.Y * viewport.Y);
++            if (id.Equals("stick", StringComparison.OrdinalIgnoreCase))
++            {
++                _thumbstick.CustomPosition = pos;
++                continue;
++            }
++
++            var btn = _allButtons.Find(b => b.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
++            if (btn != null)
++                btn.CustomPosition = pos;
++        }
++
++        _pendingNormalizedPositions.Clear();
++        if (_usingServerLayout)
++            SaveAcceptedServerLayout(SerializeCurrentLayout());
++    }
++
++    private void UpdateServerLayoutBanner()
++    {
++        _editorBanner.Text = _usingServerLayout ? "EDIT [SERVER LAYOUT]:" : "EDIT CONTROLS:";
++        _useGlobalBtn.Visible = _usingServerLayout;
++    }
++
++    private void SaveAcceptedServerLayout(string serialized)
++    {
++        _currentServerKey ??= ResolveServerKey();
++        var store = LoadServerLayoutsStore();
++        store[_currentServerKey] = new ServerLayoutRecord
++        {
++            Decision = "accepted",
++            ServerLayoutHash = _activeServerLayoutHash,
++            SerializedLayout = serialized
++        };
++        SaveServerLayoutsStore(store);
++    }
++
++    private static string? GetServerLayoutsPath()
++    {
++        var dir = ProgramShared.PathOffset;
++        return string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, ServerLayoutsFileName);
++    }
++
++    private static Dictionary<string, ServerLayoutRecord> LoadServerLayoutsStore()
++    {
++        try
++        {
++            var path = GetServerLayoutsPath();
++            if (string.IsNullOrEmpty(path) || !File.Exists(path))
++                return new Dictionary<string, ServerLayoutRecord>(StringComparer.OrdinalIgnoreCase);
++
++            var json = File.ReadAllText(path);
++            var parsed = JsonSerializer.Deserialize<Dictionary<string, ServerLayoutRecord>>(json, JsonOptions);
++            return parsed != null
++                ? new Dictionary<string, ServerLayoutRecord>(parsed, StringComparer.OrdinalIgnoreCase)
++                : new Dictionary<string, ServerLayoutRecord>(StringComparer.OrdinalIgnoreCase);
++        }
++        catch
++        {
++            return new Dictionary<string, ServerLayoutRecord>(StringComparer.OrdinalIgnoreCase);
++        }
++    }
++
++    private static void SaveServerLayoutsStore(Dictionary<string, ServerLayoutRecord> store)
++    {
++        try
++        {
++            var path = GetServerLayoutsPath();
++            if (string.IsNullOrEmpty(path))
++                return;
++
++            var tmpPath = path + ".tmp";
++            File.WriteAllText(tmpPath, JsonSerializer.Serialize(store, JsonOptions));
++            File.Move(tmpPath, path, true);
++        }
++        catch { }
++    }
++}
+diff --git a/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
+new file mode 100644
+index 000000000..07f5b1495
+--- /dev/null
++++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
+@@ -0,0 +1,1180 @@
++using System;
++using System.Collections.Generic;
++using System.Globalization;
++using System.IO;
++using System.Numerics;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
 +using Robust.Client.Graphics;
 +using Robust.Client.Input;
 +using Robust.Client.UserInterface;
@@ -2495,6 +3387,7 @@ index 0000000..8bc0ad6
 +using Robust.Client.UserInterface.CustomControls;
 +using Robust.Shared;
 +using Robust.Shared.Configuration;
++using Robust.Shared.ContentPack;
 +using Robust.Shared.Input;
 +using Robust.Shared.IoC;
 +using Robust.Shared.Map;
@@ -2508,6 +3401,8 @@ index 0000000..8bc0ad6
 +    [Dependency] private readonly IConfigurationManager _cfg = default!;
 +    [Dependency] private readonly IUserInterfaceManagerInternal _uiMgr = default!;
 +    [Dependency] private readonly IClyde _clyde = default!;
++    [Dependency] private readonly IResourceManager _res = default!;
++    [Dependency] private readonly IBaseClient _client = default!;
 +
 +
 +    public static bool IsEditMode { get; private set; }
@@ -2586,6 +3481,7 @@ index 0000000..8bc0ad6
 +    private readonly Button _scaleMinusBtn;
 +    private readonly Button _scalePlusBtn;
 +    private readonly Button _resetBtn;
++    private readonly Button _useGlobalBtn;
 +    private readonly Button _doneBtn;
 +
 +    private readonly Control _modalOverlay = new()
@@ -2747,6 +3643,10 @@ index 0000000..8bc0ad6
 +        _resetBtn.OnPressed += _ => ResetToDefaultLayout();
 +        barLayout.AddChild(_resetBtn);
 +
++        _useGlobalBtn = new Button { Text = "USE GLOBAL", Visible = false };
++        _useGlobalBtn.OnPressed += _ => RevertToGlobalLayout();
++        barLayout.AddChild(_useGlobalBtn);
++
 +        _doneBtn = new Button { Text = "DONE" };
 +        _doneBtn.OnPressed += _ => ToggleEditMode();
 +        barLayout.AddChild(_doneBtn);
@@ -2761,7 +3661,7 @@ index 0000000..8bc0ad6
 +
 +        _escButton = CreateUtilityButton("ESC", Keyboard.Key.Escape, id: "esc");
 +        _keybButton = CreateUtilityButton("KEYB", null, PojavSpecialAction.KeyboardToggle, id: "keyb");
-+        
++
 +        _editButton = CreateUtilityButton("EDIT", null, PojavSpecialAction.Custom, id: "edit");
 +        _editButton.OnPressed = ToggleEditMode;
 +
@@ -2871,6 +3771,7 @@ index 0000000..8bc0ad6
 +
 +        LoadSavedLayout();
 +        UpdateStyling();
++        InitializeServerLayoutPrompt();
 +        DumpMobileDebugInfo();
 +    }
 +
@@ -2927,6 +3828,8 @@ index 0000000..8bc0ad6
 +        _saveBtn.Text = "CREATE";
 +        _deleteBtn.Visible = false;
 +
++        _serverPromptPanel.Visible = false;
++        _dialogPanel.Visible = true;
 +        _modalOverlay.Visible = true;
 +    }
 +
@@ -2945,12 +3848,16 @@ index 0000000..8bc0ad6
 +        _saveBtn.Text = "SAVE";
 +        _deleteBtn.Visible = true;
 +
++        _serverPromptPanel.Visible = false;
++        _dialogPanel.Visible = true;
 +        _modalOverlay.Visible = true;
 +    }
 +
 +    private void CloseModalDialog()
 +    {
 +        _modalOverlay.Visible = false;
++        _dialogPanel.Visible = false;
++        _serverPromptPanel.Visible = false;
 +        _currentEditingButton = null;
 +    }
 +
@@ -3111,7 +4018,19 @@ index 0000000..8bc0ad6
 +
 +    private void ResetToDefaultLayout()
 +    {
++        if (_usingServerLayout && _activeServerPreset != null)
++        {
++            ApplyServerPreset(_activeServerPreset, _activeServerLayoutHash);
++            return;
++        }
++
 +        _cfg.SetCVar(CVars.MobileControlsLayout, string.Empty);
++        RestoreDefaultButtons();
++        InvalidateArrange();
++    }
++
++    private void RestoreDefaultButtons()
++    {
 +        _savedPositions.Clear();
 +        _savedSizes.Clear();
 +        _deletedButtonIds.Clear();
@@ -3139,7 +4058,6 @@ index 0000000..8bc0ad6
 +        }
 +
 +        _thumbstick.CustomPosition = null;
-+        InvalidateArrange();
 +    }
 +
 +    private void ToggleControlsVisibility()
@@ -3256,7 +4174,11 @@ index 0000000..8bc0ad6
 +
 +    private void LoadSavedLayout()
 +    {
-+        var serialized = _cfg.GetCVar(CVars.MobileControlsLayout);
++        ApplySerializedLayout(_cfg.GetCVar(CVars.MobileControlsLayout));
++    }
++
++    private void ApplySerializedLayout(string? serialized)
++    {
 +        if (string.IsNullOrWhiteSpace(serialized))
 +            return;
 +
@@ -3378,6 +4300,20 @@ index 0000000..8bc0ad6
 +
 +    private void SaveLayout()
 +    {
++        var serialized = SerializeCurrentLayout();
++        if (_usingServerLayout)
++        {
++            SaveAcceptedServerLayout(serialized);
++        }
++        else
++        {
++            _cfg.SetCVar(CVars.MobileControlsLayout, serialized);
++        }
++        DumpMobileDebugInfo();
++    }
++
++    private string SerializeCurrentLayout()
++    {
 +        var parts = new List<string>();
 +
 +        if (_thumbstick.CustomPosition.HasValue)
@@ -3414,29 +4350,7 @@ index 0000000..8bc0ad6
 +            }
 +        }
 +
-+        var serialized = string.Join(";", parts);
-+        _cfg.SetCVar(CVars.MobileControlsLayout, serialized);
-+        DumpMobileDebugInfo();
-+    }
-+
-+    private void DumpArrangeDebugInfo(Vector2 viewport, float scale)
-+    {
-+        try
-+        {
-+            var dir = ProgramShared.PathOffset;
-+            if (string.IsNullOrEmpty(dir))
-+                return;
-+            var sb = new System.Text.StringBuilder();
-+            sb.AppendLine($"utc={DateTime.UtcNow:O}");
-+            sb.AppendLine($"viewport={viewport} controls_scale={scale.ToString(CultureInfo.InvariantCulture)}");
-+            sb.AppendLine($"stick pos={_thumbstick.GlobalPosition} size={_thumbstick.Size} custom={_thumbstick.CustomPosition?.ToString() ?? "<none>"}");
-+            foreach (var b in _allButtons)
-+            {
-+                sb.AppendLine($"btn {b.Id} pos={b.GlobalPosition} size={b.Size} custom={b.CustomPosition?.ToString() ?? "<none>"} label=\"{b.Text}\" edit={b.IsEditMode}");
-+            }
-+            File.WriteAllText(Path.Combine(dir, "mobile-arrange-debug.txt"), sb.ToString());
-+        }
-+        catch { }
++        return string.Join(";", parts);
 +    }
 +
 +    /// <summary>
@@ -3519,6 +4433,8 @@ index 0000000..8bc0ad6
 +
 +    protected override Vector2 ArrangeOverride(Vector2 finalSize)
 +    {
++        ApplyPendingNormalizedPositions(finalSize);
++
 +        _clusterContainer.Arrange(new UIBox2(Vector2.Zero, finalSize));
 +        _topUtilityContainer.Arrange(new UIBox2(Vector2.Zero, finalSize));
 +
@@ -3615,21 +4531,30 @@ index 0000000..8bc0ad6
 +        if (_modalOverlay.Visible)
 +        {
 +            _modalOverlay.Arrange(new UIBox2(Vector2.Zero, finalSize));
-+            var dialogW = MathF.Min(finalSize.X - 40f, 520f);
-+            var dialogH = MathF.Min(finalSize.Y - 30f, 320f);
-+            var dialogX = (finalSize.X - dialogW) / 2f;
-+            var dialogY = (finalSize.Y - dialogH) / 2f;
-+            _dialogPanel.Arrange(new UIBox2(dialogX, dialogY, dialogX + dialogW, dialogY + dialogH));
++            if (_dialogPanel.Visible)
++            {
++                var dialogW = MathF.Min(finalSize.X - 40f, 520f);
++                var dialogH = MathF.Min(finalSize.Y - 30f, 320f);
++                var dialogX = (finalSize.X - dialogW) / 2f;
++                var dialogY = (finalSize.Y - dialogH) / 2f;
++                _dialogPanel.Arrange(new UIBox2(dialogX, dialogY, dialogX + dialogW, dialogY + dialogH));
++            }
++            if (_serverPromptPanel.Visible)
++            {
++                var promptW = MathF.Min(finalSize.X - 40f, 500f);
++                var promptH = MathF.Min(finalSize.Y - 30f, 230f);
++                var promptX = (finalSize.X - promptW) / 2f;
++                var promptY = (finalSize.Y - promptH) / 2f;
++                _serverPromptPanel.Arrange(new UIBox2(promptX, promptY, promptX + promptW, promptY + promptH));
++            }
 +        }
-+
-+        DumpArrangeDebugInfo(finalSize, Math.Clamp(_cfg.GetCVar(CVars.MobileControlsScale), 0.6f, 3.0f));
 +
 +        return finalSize;
 +    }
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/PojavActionButton.cs b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
 new file mode 100644
-index 0000000..4f00e0a
+index 000000000..4f00e0ab6
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
 @@ -0,0 +1,370 @@
@@ -4005,7 +4930,7 @@ index 0000000..4f00e0a
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
 new file mode 100644
-index 0000000..cf0d6ed
+index 000000000..cf0d6ed3d
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
 @@ -0,0 +1,315 @@
@@ -4325,7 +5250,7 @@ index 0000000..cf0d6ed
 +    }
 +}
 diff --git a/Robust.Client/UserInterface/Stylesheets/DefaultStylesheet.cs b/Robust.Client/UserInterface/Stylesheets/DefaultStylesheet.cs
-index 7257588..f6cab0f 100644
+index 72575887c..f6cab0f82 100644
 --- a/Robust.Client/UserInterface/Stylesheets/DefaultStylesheet.cs
 +++ b/Robust.Client/UserInterface/Stylesheets/DefaultStylesheet.cs
 @@ -1,4 +1,5 @@
@@ -4366,7 +5291,7 @@ index 7257588..f6cab0f 100644
  
          Stylesheet = new Stylesheet(new StyleRule[]
 diff --git a/Robust.Client/UserInterface/UserInterfaceManager.Input.cs b/Robust.Client/UserInterface/UserInterfaceManager.Input.cs
-index 274aa2a..f8a5fe9 100644
+index 274aa2abc..f8a5fe966 100644
 --- a/Robust.Client/UserInterface/UserInterfaceManager.Input.cs
 +++ b/Robust.Client/UserInterface/UserInterfaceManager.Input.cs
 @@ -46,6 +46,29 @@ internal partial class UserInterfaceManager
@@ -4515,10 +5440,10 @@ index 274aa2a..f8a5fe9 100644
 +    }
  }
 diff --git a/Robust.Client/UserInterface/UserInterfaceManager.cs b/Robust.Client/UserInterface/UserInterfaceManager.cs
-index 57c86c3..9726191 100644
+index ce7af6a5c..807caf040 100644
 --- a/Robust.Client/UserInterface/UserInterfaceManager.cs
 +++ b/Robust.Client/UserInterface/UserInterfaceManager.cs
-@@ -52,6 +52,7 @@ namespace Robust.Client.UserInterface
+@@ -54,6 +54,7 @@ namespace Robust.Client.UserInterface
          [Dependency] private ILogManager _logManager = default!;
          [Dependency] private IRuntimeLog _runtime = default!;
          [Dependency] private IClipboardManager _clipboard = null!;
@@ -4526,7 +5451,7 @@ index 57c86c3..9726191 100644
  
          private IAudioSource? _clickSource;
          private IAudioSource? _hoverSource;
-@@ -189,6 +190,14 @@ namespace Robust.Client.UserInterface
+@@ -199,6 +200,14 @@ namespace Robust.Client.UserInterface
              RootControl.AddChild(WindowRoot);
  
              RootControl.CreateRootControls();
@@ -4542,7 +5467,7 @@ index 57c86c3..9726191 100644
  
          public void InitializeTesting()
 diff --git a/Robust.Client/UserInterface/XAML/Proxy/XamlHotReloadManager.cs b/Robust.Client/UserInterface/XAML/Proxy/XamlHotReloadManager.cs
-index d6a83e8..ed7b1ae 100644
+index d6a83e8d7..ed7b1ae82 100644
 --- a/Robust.Client/UserInterface/XAML/Proxy/XamlHotReloadManager.cs
 +++ b/Robust.Client/UserInterface/XAML/Proxy/XamlHotReloadManager.cs
 @@ -1,4 +1,4 @@
@@ -4569,8 +5494,23 @@ index d6a83e8..ed7b1ae 100644
  
                  if (newPath == null)
                  {
+diff --git a/Robust.Client/Utility/ClientDllMap.cs b/Robust.Client/Utility/ClientDllMap.cs
+index f0ef49699..0f2c86d3a 100644
+--- a/Robust.Client/Utility/ClientDllMap.cs
++++ b/Robust.Client/Utility/ClientDllMap.cs
+@@ -24,6 +24,10 @@ namespace Robust.Client.Utility
+                 return IntPtr.Zero;
+             });
+ 
++            if (OperatingSystem.IsAndroid())
++            {
++                OpenALLibraryNameContainer.OverridePath = "libopenal_hook.so";
++            }
+ #if MACOS
+             OpenALLibraryNameContainer.OverridePath = "libopenal.1.dylib";
+ #endif
 diff --git a/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs b/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs
-index 4a82cfe..9428b28 100644
+index ae8177b9b..78d911902 100644
 --- a/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs
 +++ b/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs
 @@ -1,4 +1,4 @@
@@ -4603,7 +5543,7 @@ index 4a82cfe..9428b28 100644
                      var source = GenerateSource(context, classType, classSyntax, comp, raiseEv, fieldDeltas, excludeReplays);
                      // can be null if no members marked with network field, which already has a diagnostic, so
 diff --git a/Robust.Shared/Analyzers/ComponentNetworkGeneratorAuxiliary.cs b/Robust.Shared/Analyzers/ComponentNetworkGeneratorAuxiliary.cs
-index 18703ca..43496a3 100644
+index 18703ca0c..43496a381 100644
 --- a/Robust.Shared/Analyzers/ComponentNetworkGeneratorAuxiliary.cs
 +++ b/Robust.Shared/Analyzers/ComponentNetworkGeneratorAuxiliary.cs
 @@ -1,4 +1,4 @@
@@ -4656,7 +5596,7 @@ index 18703ca..43496a3 100644
  
  /// <summary>
 diff --git a/Robust.Shared/CVars.cs b/Robust.Shared/CVars.cs
-index d4c004f..bc012ba 100644
+index d46059412..d131a3b7c 100644
 --- a/Robust.Shared/CVars.cs
 +++ b/Robust.Shared/CVars.cs
 @@ -992,38 +992,44 @@ namespace Robust.Shared
@@ -4689,10 +5629,10 @@ index d4c004f..bc012ba 100644
 +            CVarDef.Create("light.max_shadowcasting_lights", OperatingSystem.IsAndroid() ? 16 : 128, CVar.CLIENTONLY | CVar.ARCHIVE);
 +
 +        /// <summary>
-+        /// Bleed light onto walls to soften dark edges. Extremely expensive on mobile GPUs (TBDR).
++        /// Bleed light onto walls to soften dark edges.
 +        /// </summary>
 +        public static readonly CVarDef<bool> LightWallBleed =
-+            CVarDef.Create("light.wall_bleed", !OperatingSystem.IsAndroid(), CVar.CLIENTONLY | CVar.ARCHIVE);
++            CVarDef.Create("light.wall_bleed", true, CVar.CLIENTONLY | CVar.ARCHIVE);
  
          /// <summary>
          /// Whether to give shadows a soft edge when rendering.
@@ -4757,10 +5697,10 @@ index d4c004f..bc012ba 100644
          /// The window icon set to use. Overriden by <c>GameControllerOptions</c> on startup.
          /// </summary>
 diff --git a/Robust.Shared/Configuration/ConfigurationManager.cs b/Robust.Shared/Configuration/ConfigurationManager.cs
-index 72844ae..649a4c4 100644
+index 860fb0a22..02ee5988e 100644
 --- a/Robust.Shared/Configuration/ConfigurationManager.cs
 +++ b/Robust.Shared/Configuration/ConfigurationManager.cs
-@@ -531,11 +531,29 @@ namespace Robust.Shared.Configuration
+@@ -560,11 +560,29 @@ namespace Robust.Shared.Configuration
  
          public void LoadCVarsFromAssembly(Assembly assembly)
          {
@@ -4795,7 +5735,7 @@ index 72844ae..649a4c4 100644
          }
  
 diff --git a/Robust.Shared/ContentPack/BaseModLoader.cs b/Robust.Shared/ContentPack/BaseModLoader.cs
-index 93a6d1a..4163d2a 100644
+index 93a6d1a59..06ecd975c 100644
 --- a/Robust.Shared/ContentPack/BaseModLoader.cs
 +++ b/Robust.Shared/ContentPack/BaseModLoader.cs
 @@ -1,4 +1,4 @@
@@ -4804,7 +5744,7 @@ index 93a6d1a..4163d2a 100644
  using System.Collections.Generic;
  using System.Linq;
  using System.Reflection;
-@@ -31,27 +31,92 @@ namespace Robust.Shared.ContentPack
+@@ -31,27 +31,97 @@ namespace Robust.Shared.ContentPack
              return Mods.Select(p => p.GameAssembly).Single(p => p.GetName().Name == name);
          }
  
@@ -4864,6 +5804,11 @@ index 93a6d1a..4163d2a 100644
 +                }
 +                types = rtle.Types.Where(t => t != null).ToArray()!;
 +            }
++            catch (TypeLoadException tle)
++            {
++                LogDebugInit($"[InitMod] TypeLoadException for {assemblyName}: {tle}");
++                types = Array.Empty<Type>();
++            }
  
 -            foreach (var entryPoint in entryPoints)
 +            var entryPoints = new List<Type>();
@@ -4906,7 +5851,7 @@ index 93a6d1a..4163d2a 100644
  
          public bool IsContentAssembly(Assembly typeAssembly)
 diff --git a/Robust.Shared/ContentPack/DirLoader.cs b/Robust.Shared/ContentPack/DirLoader.cs
-index 2524f06..416ccbd 100644
+index 2524f0606..416ccbdf5 100644
 --- a/Robust.Shared/ContentPack/DirLoader.cs
 +++ b/Robust.Shared/ContentPack/DirLoader.cs
 @@ -1,4 +1,4 @@
@@ -4957,7 +5902,7 @@ index 2524f06..416ccbd 100644
                  // GetFiles returns full paths, we want them relative to root
                  foreach (var filePath in paths)
 diff --git a/Robust.Shared/ContentPack/IResourceManager.cs b/Robust.Shared/ContentPack/IResourceManager.cs
-index 7bcafc2..4177b11 100644
+index 7bcafc2ac..4177b118e 100644
 --- a/Robust.Shared/ContentPack/IResourceManager.cs
 +++ b/Robust.Shared/ContentPack/IResourceManager.cs
 @@ -1,4 +1,4 @@
@@ -4978,7 +5923,7 @@ index 7bcafc2..4177b11 100644
          ///     Read a file from the mounted content roots.
          /// </summary>
 diff --git a/Robust.Shared/ContentPack/IResourceManagerInternal.cs b/Robust.Shared/ContentPack/IResourceManagerInternal.cs
-index 3ccce3e..3aa3a83 100644
+index 3ccce3e53..3aa3a8395 100644
 --- a/Robust.Shared/ContentPack/IResourceManagerInternal.cs
 +++ b/Robust.Shared/ContentPack/IResourceManagerInternal.cs
 @@ -1,4 +1,4 @@
@@ -4999,8 +5944,119 @@ index 3ccce3e..3aa3a83 100644
  
          /// <summary>
          ///     Adds a directory to search inside of to the VFS. The directory is relative to
+diff --git a/Robust.Shared/ContentPack/ModLoader.cs b/Robust.Shared/ContentPack/ModLoader.cs
+index 8d6e55d17..8b14ae1c1 100644
+--- a/Robust.Shared/ContentPack/ModLoader.cs
++++ b/Robust.Shared/ContentPack/ModLoader.cs
+@@ -1,4 +1,4 @@
+-﻿using System;
++using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+ using System.IO;
+@@ -43,16 +43,43 @@ namespace Robust.Shared.ContentPack
+             remove => _extraModuleLoads.Remove(value);
+         }
+ 
++        private sealed class EngineContentLoadContext(string name, AssemblyLoadContext engineContext)
++            : AssemblyLoadContext(name)
++        {
++            protected override Assembly? Load(AssemblyName assemblyName)
++            {
++                if (assemblyName.Name?.StartsWith("Content.", StringComparison.Ordinal) == true)
++                    return null;
++
++                try
++                {
++                    return engineContext.LoadFromAssemblyName(assemblyName);
++                }
++                catch (FileNotFoundException)
++                {
++                    return null;
++                }
++            }
++        }
++
+         public ModLoader()
+         {
+             var id = Interlocked.Increment(ref _modLoaderId);
+-            _loadContext = new AssemblyLoadContext($"ModLoader-{id}");
++            var engineContext = GetLoadContextForEngine();
++            _loadContext = engineContext == AssemblyLoadContext.Default
++                ? new AssemblyLoadContext($"ModLoader-{id}")
++                : new EngineContentLoadContext($"ModLoader-{id}", engineContext);
+ 
+             _loadContext.Resolving += ResolvingAssembly;
+ 
+             AssemblyLoadContext.Default.Resolving += DefaultOnResolving;
+         }
+ 
++        private static AssemblyLoadContext GetLoadContextForEngine()
++        {
++            return AssemblyLoadContext.GetLoadContext(typeof(ModLoader).Assembly) ?? AssemblyLoadContext.Default;
++        }
++
+         public void SetUseLoadContext(bool useLoadContext)
+         {
+             _useLoadContext = useLoadContext;
+@@ -335,7 +362,7 @@ namespace Robust.Shared.ContentPack
+                     // Try main modules.
+                     foreach (var mod in Mods)
+                     {
+-                        if (mod.GameAssembly.FullName == name.FullName)
++                        if (mod.GameAssembly.FullName == name.FullName || mod.GameAssembly.GetName().Name == name.Name)
+                         {
+                             Sawmill.Verbose($"Found assembly in modloader ALC: {mod.GameAssembly}");
+                             return mod.GameAssembly;
+@@ -354,32 +381,27 @@ namespace Robust.Shared.ContentPack
+                     {
+                         foreach (var assembly in _sideModules)
+                         {
+-                            if (assembly.FullName == name.FullName)
++                            if (assembly.FullName == name.FullName || assembly.GetName().Name == name.Name)
+                             {
+                                 Sawmill.Verbose($"Found assembly in existing side modules: {assembly}");
+                                 return assembly;
+                             }
+                         }
+ 
+-                        // Try to resolve assemblies in the default AssemblyLoadContext.
+-                        // If we don't do this manually, the sideloading code below could load assemblies from content,
+-                        // even if Robust provides its own versions.
+-                        // This can lead to:
+-                        // * Multiple copies of the same assembly being loaded.
+-                        // * Mismatching versions of dependencies being loaded.
+-                        //   * e.g. Microsoft.Extensions.Primitives 6.0 with Microsoft.Extensions.DependencyInjection 7.0
+-                        //
+-                        // Now, to be clear, this is 100% an error in packaging. But it's also one that's really easy to make.
+-                        //
+-                        try
+-                        {
+-                            var defaultAssembly = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName(name.Name!));
+-                            Sawmill.Verbose($"Found assembly through default ALC (early): {defaultAssembly}");
+-                            return defaultAssembly;
+-                        }
+-                        catch
++                        // Try to resolve assemblies in the default AssemblyLoadContext, EXCEPT for Content.* modules
++                        // which on Android are bundled in the default ALC and must prefer mounted zip assemblies.
++                        if (name.Name != null && !name.Name.StartsWith("Content."))
+                         {
+-                             // Assume assembly not loadable from Robust's directory, proceed with loading from content.
++                            try
++                            {
++                                var defaultAssembly = GetLoadContextForEngine().LoadFromAssemblyName(name);
++                                Sawmill.Verbose($"Found assembly through default ALC (early): {defaultAssembly}");
++                                return defaultAssembly;
++                            }
++                            catch
++                            {
++                                 // Assume assembly not loadable from Robust's directory, proceed with loading from content.
++                            }
+                         }
+ 
+                         if (_res.TryContentFileRead($"/Assemblies/{name.Name}.dll", out var dll))
 diff --git a/Robust.Shared/ContentPack/PackLoader.cs b/Robust.Shared/ContentPack/PackLoader.cs
-index 2c3244b..dc82bab 100644
+index 2c3244b1d..dc82baba3 100644
 --- a/Robust.Shared/ContentPack/PackLoader.cs
 +++ b/Robust.Shared/ContentPack/PackLoader.cs
 @@ -1,4 +1,5 @@
@@ -5090,7 +6146,7 @@ index 2c3244b..dc82bab 100644
                  }
              }
 diff --git a/Robust.Shared/ContentPack/PathHelpers.cs b/Robust.Shared/ContentPack/PathHelpers.cs
-index 64ffaee..0cabecb 100644
+index 64ffaee3c..0cabecba4 100644
 --- a/Robust.Shared/ContentPack/PathHelpers.cs
 +++ b/Robust.Shared/ContentPack/PathHelpers.cs
 @@ -1,4 +1,4 @@
@@ -5127,7 +6183,7 @@ index 64ffaee..0cabecb 100644
              return Path.GetDirectoryName(location)!;
          }
 diff --git a/Robust.Shared/ContentPack/ResourceManager.cs b/Robust.Shared/ContentPack/ResourceManager.cs
-index b58f22e..1cd67d0 100644
+index b58f22eb1..1cd67d0c5 100644
 --- a/Robust.Shared/ContentPack/ResourceManager.cs
 +++ b/Robust.Shared/ContentPack/ResourceManager.cs
 @@ -1,4 +1,4 @@
@@ -5187,7 +6243,7 @@ index b58f22e..1cd67d0 100644
                  {
                      continue;
 diff --git a/Robust.Shared/GameObjects/Component.cs b/Robust.Shared/GameObjects/Component.cs
-index e2679c7..84421b9 100644
+index 9a9882efe..c7bf71768 100644
 --- a/Robust.Shared/GameObjects/Component.cs
 +++ b/Robust.Shared/GameObjects/Component.cs
 @@ -27,6 +27,7 @@ namespace Robust.Shared.GameObjects
@@ -5215,7 +6271,7 @@ index e2679c7..84421b9 100644
          [ViewVariables]
          public bool Initialized => LifeStage >= ComponentLifeStage.Initializing;
 diff --git a/Robust.Shared/GameObjects/ComponentFactory.cs b/Robust.Shared/GameObjects/ComponentFactory.cs
-index 509cf09..7289da8 100644
+index 509cf09cd..7289da8df 100644
 --- a/Robust.Shared/GameObjects/ComponentFactory.cs
 +++ b/Robust.Shared/GameObjects/ComponentFactory.cs
 @@ -484,18 +484,28 @@ namespace Robust.Shared.GameObjects
@@ -5252,7 +6308,7 @@ index 509cf09..7289da8 100644
              _typeToIdx = typeToidx.ToFrozenDictionary();
              _names = names.ToFrozenDictionary();
 diff --git a/Robust.Shared/GameObjects/Components/Light/OccluderComponent.cs b/Robust.Shared/GameObjects/Components/Light/OccluderComponent.cs
-index b5d321f..23c44d2 100644
+index b5d321f0d..23c44d253 100644
 --- a/Robust.Shared/GameObjects/Components/Light/OccluderComponent.cs
 +++ b/Robust.Shared/GameObjects/Components/Light/OccluderComponent.cs
 @@ -20,6 +20,13 @@ public sealed partial class OccluderComponent : Component, IComponentTreeEntry<O
@@ -5270,7 +6326,7 @@ index b5d321f..23c44d2 100644
      /// Local-space convex polygon vertices.
      /// </summary>
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Common.cs b/Robust.Shared/GameObjects/EntityEventBus.Common.cs
-index b076d26..1d1026f 100644
+index 058929c2d..0efb5479a 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Common.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Common.cs
 @@ -1,4 +1,4 @@
@@ -5279,7 +6335,7 @@ index b076d26..1d1026f 100644
  using System.Collections.Frozen;
  using System.Collections.Generic;
  using System.Runtime.CompilerServices;
-@@ -62,13 +62,13 @@ internal sealed partial class EntityEventBus : IEventBus
+@@ -63,13 +63,13 @@ internal sealed partial class EntityEventBus : IEventBus
      private readonly List<Type> _childrenTypesTemp = [];
  
      [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -5296,7 +6352,7 @@ index b076d26..1d1026f 100644
      }
  
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-index c67178f..6773795 100644
+index 3cfe17cce..e87cb36a6 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 @@ -199,7 +199,7 @@ namespace Robust.Shared.GameObjects
@@ -5318,7 +6374,7 @@ index c67178f..6773795 100644
              RaiseLocalEventCore(uid, ref unitRef, type, broadcast);
          }
 diff --git a/Robust.Shared/GameObjects/EntityEvents.cs b/Robust.Shared/GameObjects/EntityEvents.cs
-index 6e246f5..0e98799 100644
+index 6e246f53a..0e987992a 100644
 --- a/Robust.Shared/GameObjects/EntityEvents.cs
 +++ b/Robust.Shared/GameObjects/EntityEvents.cs
 @@ -51,7 +51,7 @@ namespace Robust.Shared.GameObjects
@@ -5330,42 +6386,8 @@ index 6e246f5..0e98799 100644
      {
          public EntitySessionMessage(EntitySessionEventArgs eventArgs, T message)
          {
-diff --git a/Robust.Shared/GameObjects/EntityManager.ComponentDeltas.cs b/Robust.Shared/GameObjects/EntityManager.ComponentDeltas.cs
-index 08660cd..c956131 100644
---- a/Robust.Shared/GameObjects/EntityManager.ComponentDeltas.cs
-+++ b/Robust.Shared/GameObjects/EntityManager.ComponentDeltas.cs
-@@ -30,6 +30,12 @@ public abstract partial class EntityManager
-         return fields;
-     }
- 
-+    [Obsolete("Use GetModifiedAspects instead")]
-+    public uint GetModifiedFields(IComponentDelta delta, GameTick fromTick)
-+    {
-+        return (uint) GetModifiedAspects(delta, fromTick);
-+    }
-+
-     public void DirtyField(EntityUid uid, IComponentDelta comp, string fieldName, MetaDataComponent? metadata = null)
-     {
-         var compReg = ComponentFactory.GetRegistration(comp);
-@@ -87,6 +93,16 @@ public abstract partial class EntityManager
- /// </summary>
- public partial interface IComponentDelta : IComponent
- {
-+    /// <summary>
-+    /// Backwards compatibility for older Robust content (serv4)
-+    /// </summary>
-+    public IComponentDelta Instantiate() => default!;
-+
-+    /// <summary>
-+    /// Track last time a field was dirtied. (Legacy alias for LastUnclassifiedDirty)
-+    /// </summary>
-+    public GameTick LastFieldUpdate { get => LastUnclassifiedDirty; set => LastUnclassifiedDirty = value; }
-+
-     /// <summary>
-     /// The last unclassified modification to this component.
-     /// </summary>
 diff --git a/Robust.Shared/GameObjects/EntitySystemManager.cs b/Robust.Shared/GameObjects/EntitySystemManager.cs
-index 5e7a70c..f2b7222 100644
+index 5e7a70ce6..f2b72225d 100644
 --- a/Robust.Shared/GameObjects/EntitySystemManager.cs
 +++ b/Robust.Shared/GameObjects/EntitySystemManager.cs
 @@ -1,4 +1,4 @@
@@ -5569,7 +6591,7 @@ index 5e7a70c..f2b7222 100644
  
          /// <inheritdoc />
 diff --git a/Robust.Shared/IoC/DependencyCollection.cs b/Robust.Shared/IoC/DependencyCollection.cs
-index 8e53bf3..0376646 100644
+index 8e53bf386..e5945fe15 100644
 --- a/Robust.Shared/IoC/DependencyCollection.cs
 +++ b/Robust.Shared/IoC/DependencyCollection.cs
 @@ -37,6 +37,7 @@ namespace Robust.Shared.IoC
@@ -5711,7 +6733,7 @@ index 8e53bf3..0376646 100644
 +                    }
 +                    servicesList.Add(service);
 +                }
-+                
++
 +                var @delegateObj = (InjectorDelegate)((target, svcs) =>
 +                {
 +                    for (int j = 0; j < fields.Count; j++)
@@ -5739,7 +6761,7 @@ index 8e53bf3..0376646 100644
  
              lock (IsHasDependenciesSafe)
 diff --git a/Robust.Shared/IoC/IHasDependencies.cs b/Robust.Shared/IoC/IHasDependencies.cs
-index f0852e0..c2d0b39 100644
+index f0852e013..c2d0b39ea 100644
 --- a/Robust.Shared/IoC/IHasDependencies.cs
 +++ b/Robust.Shared/IoC/IHasDependencies.cs
 @@ -1,4 +1,4 @@
@@ -5788,7 +6810,7 @@ index f0852e0..c2d0b39 100644
  
  /// <summary>
 diff --git a/Robust.Shared/Localization/ILocalizationManager.cs b/Robust.Shared/Localization/ILocalizationManager.cs
-index 1c70a72..169752a 100644
+index 1c70a727c..169752aba 100644
 --- a/Robust.Shared/Localization/ILocalizationManager.cs
 +++ b/Robust.Shared/Localization/ILocalizationManager.cs
 @@ -131,6 +131,18 @@ namespace Robust.Shared.Localization
@@ -5811,7 +6833,7 @@ index 1c70a72..169752a 100644
          ///     Immediately reload ALL localizations from resources.
          /// </summary>
 diff --git a/Robust.Shared/Localization/LocalizationManager.cs b/Robust.Shared/Localization/LocalizationManager.cs
-index 69e28e8..c6c1096 100644
+index 69e28e861..c6c10962a 100644
 --- a/Robust.Shared/Localization/LocalizationManager.cs
 +++ b/Robust.Shared/Localization/LocalizationManager.cs
 @@ -429,14 +429,36 @@ namespace Robust.Shared.Localization
@@ -5853,7 +6875,7 @@ index 69e28e8..c6c1096 100644
          {
              /*
 diff --git a/Robust.Shared/Log/ConsoleLogHandler.cs b/Robust.Shared/Log/ConsoleLogHandler.cs
-index 2633b8e..aca421a 100644
+index 2633b8ec5..aca421a6f 100644
 --- a/Robust.Shared/Log/ConsoleLogHandler.cs
 +++ b/Robust.Shared/Log/ConsoleLogHandler.cs
 @@ -1,4 +1,4 @@
@@ -5885,7 +6907,7 @@ index 2633b8e..aca421a 100644
                  {
                      // Fast path: if we can output as UTF-8, do it.
 diff --git a/Robust.Shared/Map/CoordinatesExtensions.cs b/Robust.Shared/Map/CoordinatesExtensions.cs
-index 38c8560..eb2975c 100644
+index 38c8560ef..eb2975c89 100644
 --- a/Robust.Shared/Map/CoordinatesExtensions.cs
 +++ b/Robust.Shared/Map/CoordinatesExtensions.cs
 @@ -8,6 +8,9 @@ namespace Robust.Shared.Map
@@ -5900,7 +6922,7 @@ index 38c8560..eb2975c 100644
              IoCManager.Resolve(ref entityManager);
 diff --git a/Robust.Shared/Map/IMapManager.cs b/Robust.Shared/Map/IMapManager.cs
 new file mode 100644
-index 0000000..724ee90
+index 000000000..724ee906b
 --- /dev/null
 +++ b/Robust.Shared/Map/IMapManager.cs
 @@ -0,0 +1,132 @@
@@ -6037,7 +7059,7 @@ index 0000000..724ee90
 +    }
 +}
 diff --git a/Robust.Shared/Map/TileDefinitionManager.cs b/Robust.Shared/Map/TileDefinitionManager.cs
-index 4198935..1772637 100644
+index 41989358a..1772637ce 100644
 --- a/Robust.Shared/Map/TileDefinitionManager.cs
 +++ b/Robust.Shared/Map/TileDefinitionManager.cs
 @@ -1,4 +1,4 @@
@@ -6077,7 +7099,7 @@ index 4198935..1772637 100644
                  definition = null;
                  return false;
 diff --git a/Robust.Shared/Native/Libc.cs b/Robust.Shared/Native/Libc.cs
-index 06be04d..e29fe66 100644
+index 06be04d55..e29fe6663 100644
 --- a/Robust.Shared/Native/Libc.cs
 +++ b/Robust.Shared/Native/Libc.cs
 @@ -1,4 +1,4 @@
@@ -6095,7 +7117,7 @@ index 06be04d..e29fe66 100644
      public static extern IntPtr dlopen([MarshalAs(UnmanagedType.LPUTF8Str)] string name, int flags);
  }
 diff --git a/Robust.Shared/Network/AuthManager.cs b/Robust.Shared/Network/AuthManager.cs
-index ea2250e..a86a98e 100644
+index ea2250e89..a86a98eb1 100644
 --- a/Robust.Shared/Network/AuthManager.cs
 +++ b/Robust.Shared/Network/AuthManager.cs
 @@ -1,4 +1,4 @@
@@ -6113,11 +7135,132 @@ index ea2250e..a86a98e 100644
      {
          NetUserId? UserId { get; set; }
          string? Server { get; set; }
+diff --git a/Robust.Shared/Network/HappyEyeballsHttp.cs b/Robust.Shared/Network/HappyEyeballsHttp.cs
+index 8f0e9066e..4f0d90cb9 100644
+--- a/Robust.Shared/Network/HappyEyeballsHttp.cs
++++ b/Robust.Shared/Network/HappyEyeballsHttp.cs
+@@ -128,19 +128,67 @@ internal static class HappyEyeballsHttp
+         if (IPAddress.TryParse(endPoint.Host, out var ip))
+             return [ip];
+ 
++        if (OperatingSystem.IsAndroid())
++        {
++            var addresses = await Dns.GetHostAddressesAsync(endPoint.Host, cancel)
++                .WaitAsync(TimeSpan.FromSeconds(4), cancel)
++                .ConfigureAwait(false);
++            return ExpandNat64Addresses(addresses);
++        }
++
+         var entry = await Dns.GetHostEntryAsync(endPoint.Host, cancel).ConfigureAwait(false);
+         return entry.AddressList;
+     }
+ 
+-    private static IPAddress[] SortInterleaved(IPAddress[] addresses)
++    private static IPAddress[] ExpandNat64Addresses(IPAddress[] addresses)
+     {
+-        // Interleave returned addresses so that they are IPv6 -> IPv4 -> IPv6 -> IPv4.
+-        // Assuming we have multiple addresses of the same type that is.
+-        // As described in the RFC.
++        var list = new List<IPAddress>(addresses.Length);
++        var hasNat64 = false;
++        foreach (var addr in addresses)
++        {
++            if (addr.AddressFamily == AddressFamily.InterNetworkV6)
++            {
++                var bytes = addr.GetAddressBytes();
++                if (bytes.Length == 16 &&
++                    bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b &&
++                    bytes[4] == 0x00 && bytes[5] == 0x00 && bytes[6] == 0x00 && bytes[7] == 0x00 &&
++                    bytes[8] == 0x00 && bytes[9] == 0x00 && bytes[10] == 0x00 && bytes[11] == 0x00)
++                {
++                    hasNat64 = true;
++                    var ipv4 = new IPAddress(new ReadOnlySpan<byte>(bytes, 12, 4));
++                    if (!list.Contains(ipv4))
++                        list.Add(ipv4);
++                }
++            }
+ 
++            if (!list.Contains(addr))
++                list.Add(addr);
++        }
++
++        // Keep native/extracted IPv4 ahead of NAT64 fallback on Android.
++        if (hasNat64 && list.Any(a => a.AddressFamily == AddressFamily.InterNetwork))
++            return list.Where(a => a.AddressFamily == AddressFamily.InterNetwork).ToArray();
++
++        return list.ToArray();
++    }
++
++    private static IPAddress[] SortInterleaved(IPAddress[] addresses)
++    {
+         var ipv6 = addresses.Where(x => x.AddressFamily == AddressFamily.InterNetworkV6).ToArray();
+         var ipv4 = addresses.Where(x => x.AddressFamily == AddressFamily.InterNetwork).ToArray();
+ 
++        if (OperatingSystem.IsAndroid() && ipv4.Length > 0)
++        {
++            // Android mobile/VPN/emulator networks often have broken IPv6/TLS paths; prefer IPv4 first.
++            var ordered = new IPAddress[ipv4.Length + ipv6.Length];
++            ipv4.CopyTo(ordered, 0);
++            ipv6.CopyTo(ordered, ipv4.Length);
++            return ordered;
++        }
++
++        // Interleave returned addresses so that they are IPv6 -> IPv4 -> IPv6 -> IPv4.
++        // Assuming we have multiple addresses of the same type that is.
++        // As described in the RFC.
+         var commonLength = Math.Min(ipv6.Length, ipv4.Length);
+ 
+         var result = new IPAddress[addresses.Length];
+diff --git a/Robust.Shared/Network/HttpClientHolder.cs b/Robust.Shared/Network/HttpClientHolder.cs
+index 42625812d..428c33f98 100644
+--- a/Robust.Shared/Network/HttpClientHolder.cs
++++ b/Robust.Shared/Network/HttpClientHolder.cs
+@@ -1,4 +1,5 @@
+-﻿using System.Net.Http;
++﻿using System;
++using System.Net.Http;
+ using Robust.Shared.Utility;
+ 
+ namespace Robust.Shared.Network;
+@@ -32,7 +33,15 @@ internal sealed class HttpClientHolder : IHttpClientHolder
+ 
+     public HttpClientHolder()
+     {
+-        Client = new HttpClient(HappyEyeballsHttp.CreateHttpHandler());
++        if (OperatingSystem.IsAndroid() &&
++            AppDomain.CurrentDomain.GetData("SS14_ANDROID_HTTP_HANDLER") is Func<HttpMessageHandler> handlerFactory)
++        {
++            Client = new HttpClient(handlerFactory());
++        }
++        else
++        {
++            Client = new HttpClient(HappyEyeballsHttp.CreateHttpHandler());
++        }
+         HttpClientUserAgent.AddUserAgent(Client);
+     }
+ }
 diff --git a/Robust.Shared/Network/NetManager.ClientConnect.cs b/Robust.Shared/Network/NetManager.ClientConnect.cs
-index 509322b..c1614ab 100644
+index 40e3dbf3e..404580428 100644
 --- a/Robust.Shared/Network/NetManager.ClientConnect.cs
 +++ b/Robust.Shared/Network/NetManager.ClientConnect.cs
-@@ -105,6 +105,7 @@ namespace Robust.Shared.Network
+@@ -96,8 +96,15 @@ namespace Robust.Shared.Network
+             {
+                 await CCDoHandshake(winningPeer, winningConnection, userNameRequest, mainCancelToken);
+             }
+-            catch (OperationCanceledException)
++            catch (OperationCanceledException oce)
+             {
++                var detail = $"mainCancelled={mainCancelToken.IsCancellationRequested}, msg={oce.Message}";
++                _logger.Warning("Handshake cancelled ({0}): {1}", winningConnection.RemoteEndPoint, detail);
++                try { System.IO.File.AppendAllText("/data/data/io.spacestation14.android/files/connect_log.txt", $"{DateTime.UtcNow:O} CCDoHandshake Cancelled ({detail}): {oce}\n"); } catch { }
++                if (!mainCancelToken.IsCancellationRequested)
++                {
++                    OnConnectFailed("Connection handshake timed out.");
++                }
+                 winningPeer.Peer.Shutdown("Cancelled");
+                 _toCleanNetPeers.Enqueue(winningPeer.Peer);
+                 ClientConnectState = ClientConnectionState.NotConnecting;
+@@ -105,6 +112,7 @@ namespace Robust.Shared.Network
              }
              catch (Exception e)
              {
@@ -6125,7 +7268,7 @@ index 509322b..c1614ab 100644
                  OnConnectFailed(e.Message);
                  _logger.Error("Exception during handshake: {0}", e);
                  winningPeer.Peer.Shutdown("Something happened.");
-@@ -139,7 +140,7 @@ namespace Robust.Shared.Network
+@@ -139,18 +147,20 @@ namespace Robust.Shared.Network
              {
                  UserName = userNameRequest,
                  CanAuth = authenticate,
@@ -6134,7 +7277,20 @@ index 509322b..c1614ab 100644
                  Encrypt = encrypt
              };
  
-@@ -164,7 +165,11 @@ namespace Robust.Shared.Network
+             var outLoginMsg = peer.Peer.CreateMessage();
+             msgLogin.WriteToBuffer(outLoginMsg, _serializer);
+             peer.Peer.SendMessage(outLoginMsg, connection, NetDeliveryMethod.ReliableOrdered);
++            _logger.Debug("Handshake: sent MsgLoginStart (CanAuth={0})", authenticate);
+ 
+             NetEncryption? encryption = null;
+             var response = await AwaitData(connection, cancel);
+             var loginSuccess = response.ReadBoolean();
+             response.ReadPadBits();
++            _logger.Debug("Handshake: received login response (loginSuccess={0})", loginSuccess);
+             if (!loginSuccess)
+             {
+                 // Need to authenticate, packet is MsgEncryptionRequest
+@@ -164,7 +174,11 @@ namespace Robust.Shared.Network
                      encryption = new NetEncryption(sharedSecret, isServer: false);
  
                  byte[] keyBytes;
@@ -6147,7 +7303,7 @@ index 509322b..c1614ab 100644
                  {
                      // public key provided by launcher.
                      keyBytes = Convert.FromBase64String(pubKey!);
-@@ -200,7 +205,8 @@ namespace Robust.Shared.Network
+@@ -200,12 +214,28 @@ namespace Robust.Shared.Network
                  }
  
                  var joinReq = new JoinRequest(authHash, Base64Helpers.ToBase64Nullable(modernHwid));
@@ -6156,12 +7312,239 @@ index 509322b..c1614ab 100644
 +                var request = new HttpRequestMessage(HttpMethod.Post, baseAuthUrl + "/api/session/join");
                  request.Content = JsonContent.Create(joinReq);
                  request.Headers.Authorization = new AuthenticationHeaderValue("SS14Auth", authToken);
-                 var joinResp = await _http.Client.SendAsync(request, cancel);
+-                var joinResp = await _http.Client.SendAsync(request, cancel);
++
++                _logger.Debug("Handshake: posting session join to {0}", baseAuthUrl);
++                HttpResponseMessage joinResp;
++                using (var authCts = CancellationTokenSource.CreateLinkedTokenSource(cancel))
++                {
++                    authCts.CancelAfter(TimeSpan.FromSeconds(20));
++                    try
++                    {
++                        joinResp = await _http.Client.SendAsync(request, authCts.Token);
++                    }
++                    catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
++                    {
++                        throw new TimeoutException($"Auth server request to {baseAuthUrl}/api/session/join timed out.");
++                    }
++                }
+ 
+                 joinResp.EnsureSuccessStatusCode();
++                _logger.Debug("Handshake: auth session join succeeded, sending MsgEncryptionResponse");
+ 
+                 var encryptionResponse = new MsgEncryptionResponse
+                 {
+@@ -220,6 +250,7 @@ namespace Robust.Shared.Network
+ 
+                 // Expect login success here.
+                 response = await AwaitData(connection, cancel);
++                _logger.Debug("Handshake: received post-auth MsgLoginSuccess");
+ 
+                 // Attempt to decrypt the message, only logging if we fail to decrypt and we actually have encryption.
+                 if ((!encryption?.TryDecrypt(response)) ?? false)
+@@ -251,6 +282,25 @@ namespace Robust.Shared.Network
+             return incHash.GetHashAndReset();
+         }
+ 
++        private static bool TryExtractNat64Ipv4(IPAddress addr, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IPAddress? ipv4)
++        {
++            ipv4 = null;
++            if (addr.AddressFamily != AddressFamily.InterNetworkV6)
++                return false;
++
++            var bytes = addr.GetAddressBytes();
++            if (bytes.Length == 16 &&
++                bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b &&
++                bytes[4] == 0x00 && bytes[5] == 0x00 && bytes[6] == 0x00 && bytes[7] == 0x00 &&
++                bytes[8] == 0x00 && bytes[9] == 0x00 && bytes[10] == 0x00 && bytes[11] == 0x00)
++            {
++                ipv4 = new IPAddress(new ReadOnlySpan<byte>(bytes, 12, 4));
++                return true;
++            }
++
++            return false;
++        }
++
+         private async Task<(IPAddress first, IPAddress? second)?>
+             CCResolveHost(string host, CancellationToken mainCancelToken)
+         {
+@@ -268,9 +318,27 @@ namespace Robust.Shared.Network
+                 return null;
+             }
+ 
+-            // Try to get an IPv6 and IPv4 address.
+-            var ipv6 = endPoints.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6);
+-            var ipv4 = endPoints.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
++            var candidateIps = new List<IPAddress>();
++            var hasNat64 = false;
++            foreach (var addr in endPoints)
++            {
++                if (TryExtractNat64Ipv4(addr, out var extractedIpv4))
++                {
++                    hasNat64 = true;
++                    _logger.Debug("Detected NAT64 synthesized address {0}, extracted embedded IPv4 {1}", addr, extractedIpv4);
++                    if (!candidateIps.Contains(extractedIpv4))
++                        candidateIps.Add(extractedIpv4);
++                    if (!candidateIps.Contains(addr))
++                        candidateIps.Add(addr);
++                }
++                else if (!candidateIps.Contains(addr))
++                {
++                    candidateIps.Add(addr);
++                }
++            }
++
++            var ipv4 = candidateIps.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
++            var ipv6 = candidateIps.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6);
+ 
+             if (ipv4 == null && ipv6 == null)
+             {
+@@ -280,7 +348,13 @@ namespace Robust.Shared.Network
+ 
+             IPAddress first;
+             IPAddress? second = null;
+-            if (ipv6 != null)
++            if (OperatingSystem.IsAndroid() && ipv4 != null)
++            {
++                first = ipv4;
++                if (!hasNat64)
++                    second = ipv6;
++            }
++            else if (ipv6 != null)
+             {
+                 // If there's an IPv6 address try it first then the IPv4.
+                 first = ipv6;
+@@ -474,10 +548,15 @@ namespace Robust.Shared.Network
+ 
+             try
+             {
++                if (OperatingSystem.IsAndroid())
++                {
++                    return await Dns.GetHostAddressesAsync(ipOrHost).WaitAsync(TimeSpan.FromSeconds(4));
++                }
++
+                 var entry = await Dns.GetHostEntryAsync(ipOrHost);
+                 return entry.AddressList;
+             }
+-            catch (SocketException)
++            catch (Exception)
+             {
+                 return null;
+             }
 diff --git a/Robust.Shared/Network/NetManager.cs b/Robust.Shared/Network/NetManager.cs
-index b79a8d0..c12b5a3 100644
+index 63a11b6e7..c011314f8 100644
 --- a/Robust.Shared/Network/NetManager.cs
 +++ b/Robust.Shared/Network/NetManager.cs
-@@ -1140,15 +1140,17 @@ namespace Robust.Shared.Network
+@@ -151,6 +151,7 @@ namespace Robust.Shared.Network
+         private bool _clientSerializerComplete;
+         private bool _clientTransferComplete;
+         private bool _clientResetPending;
++        private readonly Queue<(NetPeer Peer, NetIncomingMessage Msg, long PostDecryptPos)> _deferredHandshakeData = new();
+ 
+         /// <inheritdoc />
+         public int Port => _config.GetCVar(CVars.NetPort);
+@@ -439,6 +440,9 @@ namespace Robust.Shared.Network
+ 
+         private void OnTransferOnClientHandshakeComplete()
+         {
++            if (_clientTransferComplete)
++                return;
++
+             _logger.Info("Client completed transfer handshake.");
+             _clientTransferComplete = true;
+             ClientCheckSwitchToConnected();
+@@ -563,6 +567,7 @@ namespace Robust.Shared.Network
+                 Thread.Sleep(50);
+             }
+ 
++            ClearDeferredHandshakeData();
+             _netPeers.Clear();
+ 
+             // Clear cached message functions.
+@@ -579,6 +584,14 @@ namespace Robust.Shared.Network
+             _clientTransferComplete = false;
+         }
+ 
++        private void ClearDeferredHandshakeData()
++        {
++            while (_deferredHandshakeData.TryDequeue(out var item))
++            {
++                item.Peer.Recycle(item.Msg);
++            }
++        }
++
+         /// <inheritdoc />
+         public void Shutdown(string reason)
+         {
+@@ -1030,7 +1043,7 @@ namespace Robust.Shared.Network
+             channel.Disconnect(reason);
+         }
+ 
+-        private bool DispatchNetMessage(NetIncomingMessage msg)
++        private bool DispatchNetMessage(NetIncomingMessage msg, bool skipDecrypt = false)
+         {
+             DebugTools.Assert(msg.SenderConnection != null);
+ 
+@@ -1059,7 +1072,7 @@ namespace Robust.Shared.Network
+                 return true;
+             }
+ 
+-            if (_awaitingData.TryGetValue(msg.SenderConnection, out var info))
++            if (!skipDecrypt && _awaitingData.TryGetValue(msg.SenderConnection, out var info))
+             {
+                 var (cancel, tcs) = info;
+                 _awaitingData.Remove(msg.SenderConnection);
+@@ -1088,7 +1101,7 @@ namespace Robust.Shared.Network
+             }
+ 
+             // Attempt to decrypt the message, only logging if we fail to decrypt and we actually have encryption.
+-            if ((!channel.Encryption?.TryDecrypt(msg)) ?? false)
++            if (!skipDecrypt && ((!channel.Encryption?.TryDecrypt(msg)) ?? false))
+             {
+                 if (_logPacketIssues)
+                     _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Got a packet that fails to decrypt.");
+@@ -1098,6 +1111,7 @@ namespace Robust.Shared.Network
+                 return true;
+             }
+ 
++            var postDecryptPos = msg.Position;
+             var id = msg.ReadByte();
+ 
+             ref var entry = ref _netMsgIndices[id];
+@@ -1115,11 +1129,28 @@ namespace Robust.Shared.Network
+ 
+             if (!channel.IsHandshakeComplete && !entry.IsHandshake)
+             {
+-                if (_logPacketIssues)
+-                    _logger.Warning($"{msg.SenderConnection.RemoteEndPoint}: Got non-handshake message {entry.Type.Name} before handshake completion.");
++                if (IsClient && !_clientTransferComplete)
++                {
++                    if (_transfer.PollClientHandshakeComplete() && channel.IsHandshakeComplete)
++                    {
++                        // Transfer handshake finished on background thread; proceed after OnConnected.
++                    }
++                    else if (_clientSerializerComplete && _transfer.IsClientHandshakePending && _deferredHandshakeData.Count < 256)
++                    {
++                        msg.Position = postDecryptPos;
++                        _deferredHandshakeData.Enqueue((peer, msg, postDecryptPos));
++                        return false;
++                    }
++                }
+ 
+-                channel.Disconnect("Got unacceptable net message before handshake completion", false);
+-                return true;
++                if (!channel.IsHandshakeComplete)
++                {
++                    if (_logPacketIssues)
++                        _logger.Warning($"{msg.SenderConnection.RemoteEndPoint}: Got non-handshake message {entry.Type.Name} before handshake completion.");
++
++                    channel.Disconnect("Got unacceptable net message before handshake completion", false);
++                    return true;
++                }
+             }
+ 
+             var type = entry.Type;
+@@ -1136,15 +1167,17 @@ namespace Robust.Shared.Network
              }
              catch (InvalidCastException ice)
              {
@@ -6183,11 +7566,59 @@ index b79a8d0..c12b5a3 100644
                  channel.Disconnect("Failed to deserialize packet.", false);
                  return true;
              }
+@@ -1339,6 +1372,26 @@ namespace Robust.Shared.Network
+             channel.IsHandshakeComplete = true;
+ 
+             Connected?.Invoke(this, new NetChannelArgs(channel));
++
++            if (IsClient && channel == ServerChannelImpl)
++                DrainDeferredHandshakeData();
++        }
++
++        private void DrainDeferredHandshakeData()
++        {
++            while (_deferredHandshakeData.TryDequeue(out var item))
++            {
++                if (!IsConnected || ServerChannelImpl is not { IsHandshakeComplete: true })
++                {
++                    item.Peer.Recycle(item.Msg);
++                    ClearDeferredHandshakeData();
++                    return;
++                }
++
++                item.Msg.Position = item.PostDecryptPos;
++                if (DispatchNetMessage(item.Msg, skipDecrypt: true))
++                    item.Peer.Recycle(item.Msg);
++            }
+         }
+ 
+         private void OnDisconnected(INetChannel channel, string reason)
+diff --git a/Robust.Shared/Network/Transfer/ITransferManager.cs b/Robust.Shared/Network/Transfer/ITransferManager.cs
+index 901cf33e9..3f035eb86 100644
+--- a/Robust.Shared/Network/Transfer/ITransferManager.cs
++++ b/Robust.Shared/Network/Transfer/ITransferManager.cs
+@@ -62,6 +62,8 @@ public interface ITransferManager
+     internal void FrameUpdate();
+     internal Task ServerHandshake(INetChannel channel);
+     internal event Action ClientHandshakeComplete;
++    internal bool IsClientHandshakePending => false;
++    internal bool PollClientHandshakeComplete() => false;
+ }
+ 
+ /// <summary>
 diff --git a/Robust.Shared/ProgramShared.cs b/Robust.Shared/ProgramShared.cs
-index a75bfa0..2c8479a 100644
+index a75bfa08b..364aed2c0 100644
 --- a/Robust.Shared/ProgramShared.cs
 +++ b/Robust.Shared/ProgramShared.cs
-@@ -29,27 +29,33 @@ internal static class ProgramShared
+@@ -16,6 +16,7 @@ namespace Robust.Shared;
+ internal static class ProgramShared
+ {
+     public static string PathOffset = "";
++    public static string? AndroidEngineResourcesPath;
+ 
+     public static void RunExecCommands(IConsoleHost consoleHost, IReadOnlyList<string>? commands)
+     {
+@@ -29,27 +30,33 @@ internal static class ProgramShared
      }
  
  #if !FULL_RELEASE
@@ -6229,24 +7660,111 @@ index a75bfa0..2c8479a 100644
              _ => throw new ArgumentOutOfRangeException(nameof(startType), startType, null)
          };
          return PathOffset + relative;
-@@ -78,7 +84,15 @@ internal static class ProgramShared
+@@ -64,6 +71,76 @@ internal static class ProgramShared
+         }
+     }
+ 
++    private static readonly string[] EngineResourcePrefixes =
++    {
++        "EngineCredits/",
++        "EngineFonts/",
++        "EngineLicenses/",
++        "EnginePrototypes/",
++        "Midi/",
++        "Shaders/",
++        "Textures/debugRotation.rsi/",
++        "Textures/error.rsi/",
++    };
++
++    private static readonly HashSet<string> EngineTextures = new(StringComparer.Ordinal)
++    {
++        "Textures/Interface/Default/cross.png",
++        "Textures/Interface/tilebuildoverlay.png",
++        "Textures/noSprite.png",
++        "Textures/noTile.png",
++    };
++
++    private static readonly HashSet<string> EngineLocaleFiles = new(StringComparer.Ordinal)
++    {
++        "_engine_lib.ftl",
++        "_generic.ftl",
++        "client-state-commands.ftl",
++        "color-naming.ftl",
++        "commands.ftl",
++        "controls.ftl",
++        "custom-controls.ftl",
++        "debug-builtin-connection-screen.ftl",
++        "defaultwindow.ftl",
++        "dev-window.ftl",
++        "discordRPC.ftl",
++        "entity-category.ftl",
++        "input.ftl",
++        "midi-commands.ftl",
++        "physics/grid_merging.ftl",
++        "replays.ftl",
++        "tab-container.ftl",
++        "toolshed-commands.ftl",
++        "uploadfolder.ftl",
++        "userinterface.ftl",
++        "view-variables.ftl",
++    };
++
++    private static bool IsEngineOnlyResourcePath(string path)
++    {
++        var norm = path.Replace('\\', '/').TrimStart('/');
++        for (var i = 0; i < EngineResourcePrefixes.Length; i++)
++        {
++            if (norm.StartsWith(EngineResourcePrefixes[i], StringComparison.Ordinal))
++                return true;
++        }
++
++        if (EngineTextures.Contains(norm))
++            return true;
++
++        if (norm.StartsWith("Locale/", StringComparison.Ordinal))
++        {
++            var langSlash = norm.IndexOf('/', "Locale/".Length);
++            if (langSlash > 0 && langSlash + 1 < norm.Length)
++            {
++                var relLocale = norm.Substring(langSlash + 1);
++                return EngineLocaleFiles.Contains(relLocale);
++            }
++        }
++
++        return false;
++    }
++
+     internal static void DoMounts(
+         IResourceManagerInternal res,
+         MountOptions? options,
+@@ -76,11 +153,22 @@ internal static class ProgramShared
+         if (startType != StartType.Loader)
+             res.MountContentDirectory(@"Resources/");
  #else
-         var engineRoot = FindEngineRootDir(startType);
-         // System.Console.WriteLine($"ENGINE DIR IS {engineRoot}");
+-        var engineRoot = FindEngineRootDir(startType);
+-        // System.Console.WriteLine($"ENGINE DIR IS {engineRoot}");
 -        res.MountContentDirectory($@"{engineRoot}Resources/");
++        var engineRoot = AndroidEngineResourcesPath ?? FindEngineRootDir(startType);
++        var effectiveLoadContent = loadContentResources && (!OperatingSystem.IsAndroid() || startType != StartType.Engine);
 +        var engineZip = Path.Combine(engineRoot, "resources.zip");
 +        if (File.Exists(engineZip))
 +        {
-+            res.MountContentPack(engineZip);
++            var filter = !effectiveLoadContent && AndroidEngineResourcesPath == null && OperatingSystem.IsAndroid()
++                ? (Func<string, bool>)IsEngineOnlyResourcePath
++                : null;
++            res.MountContentPack(engineZip, filter: filter);
 +        }
 +        else
 +        {
 +            res.MountContentDirectory($@"{engineRoot}Resources/");
 +        }
  
-         if (loadContentResources)
+-        if (loadContentResources)
++        if (effectiveLoadContent && AndroidEngineResourcesPath == null)
          {
-@@ -88,12 +102,25 @@ internal static class ProgramShared
+             var contentRootDir = FindContentRootDir(startType);
+             // System.Console.WriteLine($"CONTENT DIR IS {Path.GetFullPath(contentRootDir)}");
+@@ -88,12 +176,25 @@ internal static class ProgramShared
              {
                  res.MountContentDirectory("./", assembliesPath);
              }
@@ -6274,39 +7792,29 @@ index a75bfa0..2c8479a 100644
  #endif
  
 diff --git a/Robust.Shared/Prototypes/PrototypeManager.cs b/Robust.Shared/Prototypes/PrototypeManager.cs
-index 64d2669..85738a9 100644
+index 67669716f..a66d993e9 100644
 --- a/Robust.Shared/Prototypes/PrototypeManager.cs
 +++ b/Robust.Shared/Prototypes/PrototypeManager.cs
-@@ -251,14 +251,24 @@ namespace Robust.Shared.Prototypes
+@@ -253,14 +253,12 @@ namespace Robust.Shared.Prototypes
                  throw new InvalidOperationException("No prototypes have been loaded yet.");
              }
  
 -            try
+-            {
+-                return (T)_kinds[typeof(T)].Instances[id];
+-            }
+-            catch (KeyNotFoundException)
 +            if (_kinds.TryGetValue(typeof(T), out var kindData) && kindData.Instances.TryGetValue(id, out var inst))
              {
--                return (T)_kinds[typeof(T)].Instances[id];
-+                return (T)inst;
-             }
--            catch (KeyNotFoundException)
-+
-+            var fallback = CreateFallbackPrototype(typeof(T), id) as T;
-+            if (fallback != null)
-             {
 -                throw new UnknownPrototypeException(id, typeof(T));
-+                if (kindData != null)
-+                {
-+                    kindData.UnfrozenInstances ??= kindData.Instances.ToDictionary();
-+                    kindData.UnfrozenInstances[id] = fallback;
-+                    kindData.Instances = kindData.UnfrozenInstances.ToFrozenDictionary();
-+                }
-+                return fallback;
++                return (T)inst;
              }
 +
 +            throw new UnknownPrototypeException(id, typeof(T));
          }
  
          /// <inheritdoc />
-@@ -281,13 +291,93 @@ namespace Robust.Shared.Prototypes
+@@ -283,13 +281,96 @@ namespace Robust.Shared.Prototypes
                  throw new InvalidOperationException("No prototypes have been loaded yet.");
              }
  
@@ -6315,19 +7823,39 @@ index 64d2669..85738a9 100644
 +                return inst;
 +            }
 +
-+            var fallback = CreateFallbackPrototype(kind, id);
-+            if (fallback != null)
-+            {
-+                if (kindData != null)
-+                {
-+                    kindData.UnfrozenInstances ??= kindData.Instances.ToDictionary();
-+                    kindData.UnfrozenInstances[id] = fallback;
-+                    kindData.Instances = kindData.UnfrozenInstances.ToFrozenDictionary();
-+                }
-+                return fallback;
-+            }
-+
 +            throw new UnknownPrototypeException(id, kind);
++        }
++
++        private static void SafeSetPropertyOrField(object instance, Type kind, string memberName, object? value, BindingFlags flags)
++        {
+             try
+             {
+-                return _kinds[kind].Instances[id];
++                var prop = kind.GetProperty(memberName, flags);
++                if (prop != null)
++                {
++                    if (prop.CanWrite)
++                    {
++                        prop.SetValue(instance, value);
++                    }
++                    else if (prop.GetSetMethod(true) is { } setter)
++                    {
++                        setter.Invoke(instance, new[] { value });
++                    }
++                }
+             }
+-            catch (KeyNotFoundException)
++            catch { }
++
++            try
+             {
+-                throw new UnknownPrototypeException(id, kind);
++                var field = kind.GetField(memberName, flags)
++                    ?? kind.GetField($"_{char.ToLowerInvariant(memberName[0])}{memberName.Substring(1)}", flags)
++                    ?? kind.GetField($"<{memberName}>k__BackingField", flags);
++                field?.SetValue(instance, value);
++            }
++            catch { }
 +        }
 +
 +        private IPrototype? CreateFallbackPrototype(Type kind, string id)
@@ -6335,40 +7863,28 @@ index 64d2669..85738a9 100644
 +            if (kind.Name == "ColorPalettePrototype")
 +                return CreateFallbackColorPalette(kind, id);
 +
-             try
-             {
--                return _kinds[kind].Instances[id];
++            try
++            {
 +                var instance = Activator.CreateInstance(kind);
 +                if (instance == null) return null;
 +
 +                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-+                var idProp = kind.GetProperty("ID", flags);
-+                idProp?.SetValue(instance, id);
-+                var idField = kind.GetField("ID", flags) ?? kind.GetField("_id", flags);
-+                idField?.SetValue(instance, id);
-+
-+                var nameProp = kind.GetProperty("Name", flags);
-+                nameProp?.SetValue(instance, id);
-+                var nameField = kind.GetField("Name", flags) ?? kind.GetField("_name", flags);
-+                nameField?.SetValue(instance, id);
++                SafeSetPropertyOrField(instance, kind, "ID", id, flags);
++                SafeSetPropertyOrField(instance, kind, "Name", id, flags);
 +
 +                if (kind.Name == "ContentTileDefinition" && id == "Space")
 +                {
-+                    var isSubFloorProp = kind.GetProperty("IsSubFloor", flags);
-+                    isSubFloorProp?.SetValue(instance, true);
-+                    var isSpaceProp = kind.GetProperty("IsSpace", flags);
-+                    isSpaceProp?.SetValue(instance, true);
++                    SafeSetPropertyOrField(instance, kind, "IsSubFloor", true, flags);
++                    SafeSetPropertyOrField(instance, kind, "IsSpace", true, flags);
 +                }
 +
 +                EnsureNonNullCollections(instance, kind, flags);
 +
 +                Sawmill.Warning($"Created emergency fallback prototype {kind.Name} for '{id}'.");
 +                return (IPrototype)instance;
-             }
--            catch (KeyNotFoundException)
++            }
 +            catch (Exception ex)
-             {
--                throw new UnknownPrototypeException(id, kind);
++            {
 +                Sawmill.Error($"Failed to create fallback prototype {kind.Name} for '{id}': {ex}");
 +                return null;
 +            }
@@ -6382,14 +7898,9 @@ index 64d2669..85738a9 100644
 +                if (instance == null) return null;
 +
 +                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-+                var idProp = kind.GetProperty("ID", flags);
-+                idProp?.SetValue(instance, id);
-+
-+                var nameProp = kind.GetProperty("Name", flags);
-+                nameProp?.SetValue(instance, id);
-+
-+                var colorsProp = kind.GetProperty("Colors", flags);
-+                colorsProp?.SetValue(instance, GetDefaultChatColors());
++                SafeSetPropertyOrField(instance, kind, "ID", id, flags);
++                SafeSetPropertyOrField(instance, kind, "Name", id, flags);
++                SafeSetPropertyOrField(instance, kind, "Colors", GetDefaultChatColors(), flags);
 +
 +                EnsureNonNullCollections(instance, kind, flags);
 +
@@ -6403,10 +7914,45 @@ index 64d2669..85738a9 100644
              }
          }
  
-@@ -679,6 +769,14 @@ namespace Robust.Shared.Prototypes
+@@ -579,7 +660,7 @@ namespace Robust.Shared.Prototypes
+             {
+                 foreach (var (k, v) in _kinds)
+                 {
+-                    if (v.Inheritance == null)
++                    if (v.Inheritance == null || OperatingSystem.IsAndroid())
+                         continue;
+ 
+                     var task = Task.Run(() => PushKindInheritance(k, v));
+@@ -610,7 +691,9 @@ namespace Robust.Shared.Prototypes
+             // This isn't ideal, but since entity prototypes are the big ones in SS14 it's fine.
+             foreach (var kind in kinds)
+             {
+-                if (inheritanceTasks.TryGetValue(kind.Type, out var task))
++                if (OperatingSystem.IsAndroid())
++                    PushKindInheritance(kind.Type, kind).GetAwaiter().GetResult();
++                else if (inheritanceTasks.TryGetValue(kind.Type, out var task))
+                     task.Wait();
+             }
+ 
+@@ -662,8 +745,13 @@ namespace Robust.Shared.Prototypes
+             var hookCtx = new SerializationHookContext(hooks.Writer, false);
+             try
+             {
++                var parallelOptions = new ParallelOptions
++                {
++                    MaxDegreeOfParallelism = OperatingSystem.IsAndroid() ? 2 : -1
++                };
+                 Parallel.For(0,
+                     results.Length,
++                    parallelOptions,
+                     i =>
+                     {
+                         ref var item = ref results[i];
+@@ -704,6 +792,15 @@ namespace Robust.Shared.Prototypes
              }
              catch (Exception e)
              {
++                Sawmill.Warning($"Reading {kind.Name}({id}) failed, trying legacy reader: {e.Message}");
 +                try
 +                {
 +                    var legacy = ReadLegacyPrototype(kind, id, mapping);
@@ -6418,7 +7964,7 @@ index 64d2669..85738a9 100644
                  if (throwOnReadFailure)
                      throw new PrototypeLoadException($"Failed reading {kind}({id})", e);
  
-@@ -687,6 +785,181 @@ namespace Robust.Shared.Prototypes
+@@ -712,6 +809,183 @@ namespace Robust.Shared.Prototypes
              }
          }
  
@@ -6515,6 +8061,8 @@ index 64d2669..85738a9 100644
 +                    setter(f);
 +                else if (targetType == typeof(double) && double.TryParse(valStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
 +                    setter(d);
++                else if (targetType == typeof(Robust.Shared.Utility.ResPath) || targetType == typeof(Robust.Shared.Utility.ResPath?))
++                    setter(new Robust.Shared.Utility.ResPath(valStr));
 +                else if (targetType.IsEnum && Enum.TryParse(targetType, valStr, true, out var enumVal))
 +                    setter(enumVal);
 +            }
@@ -6600,18 +8148,23 @@ index 64d2669..85738a9 100644
          private async Task PushKindInheritance(Type kind, KindData data)
          {
              if (data.Inheritance is not { } tree)
-@@ -702,34 +975,58 @@ namespace Robust.Shared.Prototypes
+@@ -724,37 +998,63 @@ namespace Robust.Shared.Prototypes
+                 k => new InheritancePushDatum(k.Value, tree.GetParentsCount(k.Key)));
+ 
+             using var countDown = new CountdownEvent(results.Count);
++            var androidQueue = OperatingSystem.IsAndroid() ? new Queue<(string Id, InheritancePushDatum? Datum)>() : null;
  
              foreach (var root in tree.RootNodes)
              {
 -                ThreadPool.QueueUserWorkItem(_ => { ProcessItem(root, results[root]); });
-+                if (results.TryGetValue(root, out var rootDatum))
++                results.TryGetValue(root, out var rootDatum);
++                if (androidQueue != null)
 +                {
-+                    ThreadPool.QueueUserWorkItem(_ => { ProcessItem(root, rootDatum); });
++                    androidQueue.Enqueue((root, rootDatum));
 +                }
 +                else
 +                {
-+                    ThreadPool.QueueUserWorkItem(_ => { ProcessItem(root, null); });
++                    ThreadPool.QueueUserWorkItem(_ => { ProcessItem(root, rootDatum); });
 +                }
              }
  
@@ -6672,7 +8225,7 @@ index 64d2669..85738a9 100644
                          }
                      }
  
-@@ -737,21 +1034,35 @@ namespace Robust.Shared.Prototypes
+@@ -762,26 +1062,64 @@ namespace Robust.Shared.Prototypes
                      {
                          foreach (var child in children)
                          {
@@ -6680,17 +8233,31 @@ index 64d2669..85738a9 100644
 -                            var val = Interlocked.Decrement(ref childDatum.CountParentsRemaining);
 -                            if (val == 0)
 +                            if (results.TryGetValue(child, out var childDatum))
-+                            {
+                             {
+-                                ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, childDatum); });
 +                                var val = Interlocked.Decrement(ref childDatum.CountParentsRemaining);
 +                                if (val == 0)
 +                                {
-+                                    ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, childDatum); });
++                                    if (androidQueue != null)
++                                    {
++                                        androidQueue.Enqueue((child, childDatum));
++                                    }
++                                    else
++                                    {
++                                        ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, childDatum); });
++                                    }
 +                                }
 +                            }
 +                            else
-                             {
--                                ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, childDatum); });
-+                                ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, null); });
++                            {
++                                if (androidQueue != null)
++                                {
++                                    androidQueue.Enqueue((child, null));
++                                }
++                                else
++                                {
++                                    ThreadPool.QueueUserWorkItem(_ => { ProcessItem(child, null); });
++                                }
                              }
                          }
                      }
@@ -6714,50 +8281,24 @@ index 64d2669..85738a9 100644
                      throw;
                  }
              }
-@@ -798,10 +1109,10 @@ namespace Robust.Shared.Prototypes
-         {
-             if (!_kinds.TryGetValue(typeof(T), out var index))
-             {
--                throw new UnknownPrototypeException(id, typeof(T));
-+                return typeof(T).Name == "ColorPalettePrototype" || typeof(T).Name == "ContentTileDefinition";
-             }
  
--            return index.Instances.ContainsKey(id);
-+            return index.Instances.ContainsKey(id) || typeof(T).Name == "ColorPalettePrototype" || typeof(T).Name == "ContentTileDefinition";
-         }
- 
-         /// <inheritdoc />
-@@ -845,12 +1156,25 @@ namespace Robust.Shared.Prototypes
-         /// <inheritdoc />
-         public bool TryIndex(Type kind, string id, [NotNullWhen(true)] out IPrototype? prototype)
-         {
--            if (!_kinds.TryGetValue(kind, out var index))
-+            if (_kinds.TryGetValue(kind, out var index) && index.Instances.TryGetValue(id, out prototype))
-             {
--                throw new UnknownPrototypeException(id, kind);
-+                return true;
-             }
- 
--            return index.Instances.TryGetValue(id, out prototype);
-+            prototype = CreateFallbackPrototype(kind, id);
-+            if (prototype != null)
+-            await WaitHandleHelpers.WaitOneAsync(countDown.WaitHandle);
++            if (androidQueue != null)
 +            {
-+                if (index != null)
++                while (androidQueue.TryDequeue(out var next))
 +                {
-+                    index.UnfrozenInstances ??= index.Instances.ToDictionary();
-+                    index.UnfrozenInstances[id] = prototype;
-+                    index.Instances = index.UnfrozenInstances.ToFrozenDictionary();
++                    ProcessItem(next.Id, next.Datum);
 +                }
-+                return true;
 +            }
-+
-+            prototype = null;
-+            return false;
-         }
++            else
++            {
++                await WaitHandleHelpers.WaitOneAsync(countDown.WaitHandle);
++            }
  
- 
+             data.Results.Clear();
+             foreach (var (k, v) in results)
 diff --git a/Robust.Shared/Reflection/ReflectionManager.cs b/Robust.Shared/Reflection/ReflectionManager.cs
-index 0d7fedf..429a455 100644
+index 4a0c03c7a..580473f21 100644
 --- a/Robust.Shared/Reflection/ReflectionManager.cs
 +++ b/Robust.Shared/Reflection/ReflectionManager.cs
 @@ -76,7 +76,18 @@ namespace Robust.Shared.Reflection
@@ -6825,7 +8366,7 @@ index 0d7fedf..429a455 100644
  
              var toAdd = new HashSet<Type>();
 @@ -394,7 +424,10 @@ namespace Robust.Shared.Reflection
-                         if (!TypeNameMatchesEnumReference(@enum.FullName!, typeName))
+                         if (!TypeNameMatchesLoose(@enum.FullName!, typeName))
                              continue;
  
 -                        var e = (Enum)Enum.Parse(@enum, value);
@@ -6837,7 +8378,7 @@ index 0d7fedf..429a455 100644
                              r != _reverseEnumCache[e])
                          {
 diff --git a/Robust.Shared/Serialization/ISerializationGenerated.cs b/Robust.Shared/Serialization/ISerializationGenerated.cs
-index 7cb0fd3..e90de90 100644
+index 7cb0fd3d2..e90de9061 100644
 --- a/Robust.Shared/Serialization/ISerializationGenerated.cs
 +++ b/Robust.Shared/Serialization/ISerializationGenerated.cs
 @@ -1,4 +1,4 @@
@@ -6875,7 +8416,7 @@ index 7cb0fd3..e90de90 100644
      static virtual void Read(
 diff --git a/Robust.Shared/Serialization/Manager/Attributes/ValidatePrototypeIdAttribute.cs b/Robust.Shared/Serialization/Manager/Attributes/ValidatePrototypeIdAttribute.cs
 new file mode 100644
-index 0000000..fb17514
+index 000000000..fb175147c
 --- /dev/null
 +++ b/Robust.Shared/Serialization/Manager/Attributes/ValidatePrototypeIdAttribute.cs
 @@ -0,0 +1,14 @@
@@ -6894,7 +8435,7 @@ index 0000000..fb17514
 +{
 +}
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
-index 8675fff..52cc156 100644
+index 9893dcb5e..22c99fb5d 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Composition.cs
 @@ -1,4 +1,4 @@
@@ -6913,7 +8454,7 @@ index 8675fff..52cc156 100644
      }
  
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
-index b563cac..87cf4fa 100644
+index b563cac70..87cf4fa92 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Copying.cs
 @@ -1,4 +1,4 @@
@@ -6959,7 +8500,7 @@ index b563cac..87cf4fa 100644
      }
  
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs
-index eeefefe..d8d584c 100644
+index eeefefe85..f42e5bcf0 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Instantiation.cs
 @@ -1,4 +1,4 @@
@@ -6985,7 +8526,7 @@ index eeefefe..d8d584c 100644
 +            {
 +                if (isRecord)
 +                {
-+                    // Records have parameters, Activator might fail if not passing defaults. 
++                    // Records have parameters, Activator might fail if not passing defaults.
 +                    // But for now, let's try just Activator.CreateInstance.
 +                    // To properly handle records, we should find the constructor and invoke it with defaults.
 +                    var constructors = type.GetConstructors();
@@ -7002,16 +8543,16 @@ index eeefefe..d8d584c 100644
 +                        return (Func<object>)(() => constructor.Invoke(args)!);
 +                    }
 +                }
-+                
++
 +                return (Func<object>)(() =>
 +                {
 +                    if (type.IsValueType)
 +                        return Activator.CreateInstance(type)!;
-+                    
++
 +                    var ctor = type.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, Type.EmptyTypes);
 +                    if (ctor != null)
 +                        return ctor.Invoke(null)!;
-+                        
++
 +                    return Activator.CreateInstance(type, true)!;
 +                });
 +            }
@@ -7039,7 +8580,7 @@ index eeefefe..d8d584c 100644
      }
  }
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
-index b2b5d27..a5d6e65 100644
+index b2b5d27b9..a5d6e6584 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Reading.cs
 @@ -1,4 +1,4 @@
@@ -7105,7 +8646,7 @@ index b2b5d27..a5d6e65 100644
              var instance = instanceProvider();
  
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs b/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
-index c4f95c0..71aea0c 100644
+index c4f95c00f..71aea0c43 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.Writing.cs
 @@ -1,4 +1,4 @@
@@ -7133,7 +8674,7 @@ index c4f95c0..71aea0c 100644
  
          var type = typeof(T);
 diff --git a/Robust.Shared/Serialization/Manager/SerializationManager.cs b/Robust.Shared/Serialization/Manager/SerializationManager.cs
-index 151805d..680038d 100644
+index 151805d55..b2e1aba93 100644
 --- a/Robust.Shared/Serialization/Manager/SerializationManager.cs
 +++ b/Robust.Shared/Serialization/Manager/SerializationManager.cs
 @@ -33,6 +33,7 @@ namespace Robust.Shared.Serialization.Manager
@@ -7144,36 +8685,41 @@ index 151805d..680038d 100644
  
          private ImmutableHashSet<Type> _copyByRefRegistrations = ImmutableHashSet<Type>.Empty;
  
-@@ -114,66 +115,85 @@ namespace Robust.Shared.Serialization.Manager
+@@ -114,67 +115,101 @@ namespace Robust.Shared.Serialization.Manager
                  }
              }
  
-+            var sawmill = Logger.GetSawmill(LogCategory);
-+            _sawmill = sawmill;
-+            _serializerSawmill = Logger.GetSawmill("szr");
-+
-             Parallel.ForEach(_reflectionManager.FindAllTypes(), type =>
-             {
+-            Parallel.ForEach(_reflectionManager.FindAllTypes(), type =>
+-            {
 -                var meansDef = false;
 -                foreach (var meansAttr in meansDataDef)
-+                try
-                 {
+-                {
 -                    if (!_reflectionManager.IsAttributeDefined(type, meansAttr))
 -                        continue;
 -
 -                    meansDef = true;
 -                    break;
 -                }
--
++            var sawmill = Logger.GetSawmill(LogCategory);
++            _sawmill = sawmill;
++            _serializerSawmill = Logger.GetSawmill("szr");
+ 
 -                if (meansDef)
 -                    registrations.Add(type);
--
++            var parallelOptions = new ParallelOptions
++            {
++                MaxDegreeOfParallelism = OperatingSystem.IsAndroid() ? 2 : -1
++            };
+ 
 -                if (_reflectionManager.IsAttributeDefined(type, typeof(DataRecordAttribute)))
 -                {
 -                    records[type] = 0;
 -                }
 -                else
--                {
++            Parallel.ForEach(_reflectionManager.FindAllTypes(), parallelOptions, type =>
++            {
++                try
+                 {
 -                    var meansRecord = false;
 -                    foreach (var meansAttr in meansDataRecord)
 +                    var meansDef = false;
@@ -7220,7 +8766,8 @@ index 151805d..680038d 100644
 -            var sawmill = Logger.GetSawmill(LogCategory);
 -            _serializerSawmill = Logger.GetSawmill("szr");
 -
-             Parallel.ForEach(registrations, type =>
+-            Parallel.ForEach(registrations, type =>
++            void RegisterDataDefinitionType(Type type)
              {
 -                if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)
 +                try
@@ -7265,12 +8812,23 @@ index 151805d..680038d 100644
 -                    return;
 +                    sawmill.Warning($"Skipping incompatible component/definition for {type}: {ex.Message}");
                  }
--
++            }
+ 
 -                _dataDefinitions.GetOrAdd(type, static (t, s) => s.Item1.CreateDataDefinition(t, s.isRecord), (this, isRecord));
-             });
+-            });
++            if (OperatingSystem.IsAndroid())
++            {
++                foreach (var type in registrations)
++                    RegisterDataDefinitionType(type);
++            }
++            else
++            {
++                Parallel.ForEach(registrations, parallelOptions, RegisterDataDefinitionType);
++            }
  
              var duplicateErrors = new StringBuilder();
-@@ -279,14 +299,33 @@ namespace Robust.Shared.Serialization.Manager
+             var invalidIncludes = new StringBuilder();
+@@ -279,14 +314,33 @@ namespace Robust.Shared.Serialization.Manager
              return true;
          }
  
@@ -7312,7 +8870,7 @@ index 151805d..680038d 100644
  
          public void Shutdown()
 diff --git a/Robust.Shared/Serialization/RobustMappedStringSerializer.cs b/Robust.Shared/Serialization/RobustMappedStringSerializer.cs
-index ead07fe..841047f 100644
+index ead07fe95..841047f8d 100644
 --- a/Robust.Shared/Serialization/RobustMappedStringSerializer.cs
 +++ b/Robust.Shared/Serialization/RobustMappedStringSerializer.cs
 @@ -482,7 +482,14 @@ namespace Robust.Shared.Serialization
@@ -7363,10 +8921,18 @@ index ead07fe..841047f 100644
  
          /// <summary>
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/ComponentRegistrySerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/ComponentRegistrySerializer.cs
-index 4f71d0d..3f06e31 100644
+index f7e62a0c7..8f0b4f0f0 100644
 --- a/Robust.Shared/Serialization/TypeSerializers/Implementations/ComponentRegistrySerializer.cs
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/ComponentRegistrySerializer.cs
-@@ -82,35 +82,42 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
+@@ -1,6 +1,7 @@
+ using System;
+ using System.Collections.Concurrent;
+ using System.Collections.Generic;
++using System.Reflection;
+ using Robust.Shared.Collections;
+ using Robust.Shared.GameObjects;
+ using Robust.Shared.IoC;
+@@ -84,35 +85,42 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
  
                  Component comp;
                  var tuple = (inst: this, type: registration.Type, serialization: serializationManager, hookCtx, context);
@@ -7433,57 +8999,50 @@ index 4f71d0d..3f06e31 100644
              }
  
              return components;
-@@ -287,6 +294,11 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
+@@ -292,6 +300,11 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
              SerializationHookContext hookCtx,
              ISerializationContext? context)
          {
 +            if (type.Name == "IconSmoothComponent")
 +            {
-+                AdaptIconSmoothMapping(mapping);
++                mapping = AdaptIconSmoothMapping(mapping, type);
 +            }
 +
              var comp = (Component) inst._dynamicTypeFactoryInternal.CreateInstanceUnchecked(type, inject: false);
  #pragma warning disable CS0618 // Type or member is obsolete
              comp = comp.Instantiate();
-@@ -296,6 +308,36 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
+@@ -301,6 +314,29 @@ namespace Robust.Shared.Serialization.TypeSerializers.Implementations
              return comp;
          }
  
-+        private static void AdaptIconSmoothMapping(MappingDataNode mapping)
++        private static MappingDataNode AdaptIconSmoothMapping(MappingDataNode mapping, Type type)
 +        {
-+            if (!mapping.Has("base"))
-+            {
-+                if (mapping.TryGet("states", out var statesNode))
-+                {
-+                    if (statesNode is MappingDataNode statesMap && statesMap.TryGet("base", out var baseNode))
-+                    {
-+                        mapping.Add("base", baseNode);
-+                    }
-+                    else if (statesNode is SequenceDataNode statesSeq)
-+                    {
-+                        foreach (var item in statesSeq)
-+                        {
-+                            if (item is MappingDataNode itemMap && itemMap.TryGet("base", out var bNode))
-+                            {
-+                                mapping.Add("base", bNode);
-+                                break;
-+                            }
-+                        }
-+                    }
-+                }
++            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
++            var hasStates = type.GetProperty("States", flags) != null || type.GetField("States", flags) != null;
++            if (!hasStates || mapping.Has("states") || !mapping.TryGet("base", out var baseNode))
++                return mapping;
 +
-+                if (!mapping.Has("base") && !mapping.Has("mode"))
-+                {
-+                    mapping.Add("mode", new ValueDataNode("NoSprite"));
-+                }
++            var adapted = mapping.Copy();
++            var cornerNode = new MappingDataNode();
++            cornerNode.Tag = "!type:CornerSpriteSmoothing";
++            cornerNode.Add("base", baseNode.Copy());
++            if (mapping.TryGet("key", out var keyNode))
++            {
++                var maskSeq = new SequenceDataNode();
++                maskSeq.Add(keyNode.Copy());
++                cornerNode.Add("mask", maskSeq);
 +            }
++            var statesSeq = new SequenceDataNode();
++            statesSeq.Add(cornerNode);
++            adapted.Add("states", statesSeq);
++            return adapted;
 +        }
 +
          void IPostInjectInit.PostInject()
          {
              _dynamicTypeFactoryInternal = (IDynamicTypeFactoryInternal) _dynamicTypeFactory;
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Array/PrototypeIdArraySerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Array/PrototypeIdArraySerializer.cs
-index 0e8e9e2..0c30140 100644
+index 0e8e9e286..0c30140df 100644
 --- a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Array/PrototypeIdArraySerializer.cs
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Array/PrototypeIdArraySerializer.cs
 @@ -28,3 +28,21 @@ public sealed class AbstractPrototypeIdArraySerializer<TPrototype> : ITypeValida
@@ -7510,7 +9069,7 @@ index 0e8e9e2..0c30140 100644
 +
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdDictionarySerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdDictionarySerializer.cs
 new file mode 100644
-index 0000000..8faab13
+index 000000000..8faab1305
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdDictionarySerializer.cs
 @@ -0,0 +1,55 @@
@@ -7571,7 +9130,7 @@ index 0000000..8faab13
 +}
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdValueDictionarySerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdValueDictionarySerializer.cs
 new file mode 100644
-index 0000000..860d875
+index 000000000..860d875cf
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Dictionary/PrototypeIdValueDictionarySerializer.cs
 @@ -0,0 +1,61 @@
@@ -7638,7 +9197,7 @@ index 0000000..860d875
 +}
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/List/PrototypeIdListSerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/List/PrototypeIdListSerializer.cs
 new file mode 100644
-index 0000000..81020ff
+index 000000000..81020ff5b
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/List/PrototypeIdListSerializer.cs
 @@ -0,0 +1,65 @@
@@ -7709,7 +9268,7 @@ index 0000000..81020ff
 +}
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeFlagsTypeSerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeFlagsTypeSerializer.cs
 new file mode 100644
-index 0000000..4039e79
+index 000000000..4039e79b7
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeFlagsTypeSerializer.cs
 @@ -0,0 +1,107 @@
@@ -7822,7 +9381,7 @@ index 0000000..4039e79
 +}
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeIdSerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeIdSerializer.cs
 new file mode 100644
-index 0000000..2369d80
+index 000000000..2369d8006
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/PrototypeIdSerializer.cs
 @@ -0,0 +1,37 @@
@@ -7865,7 +9424,7 @@ index 0000000..2369d80
 +}
 diff --git a/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Set/PrototypeIdHashSetSerializer.cs b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Set/PrototypeIdHashSetSerializer.cs
 new file mode 100644
-index 0000000..7f5030a
+index 000000000..7f5030aea
 --- /dev/null
 +++ b/Robust.Shared/Serialization/TypeSerializers/Implementations/Custom/Prototype/Set/PrototypeIdHashSetSerializer.cs
 @@ -0,0 +1,41 @@
@@ -7911,10 +9470,10 @@ index 0000000..7f5030a
 +    }
 +}
 diff --git a/Robust.Shared/SharedIoC.cs b/Robust.Shared/SharedIoC.cs
-index d743f5b..a13d203 100644
+index 5f013985a..a18286805 100644
 --- a/Robust.Shared/SharedIoC.cs
 +++ b/Robust.Shared/SharedIoC.cs
-@@ -43,6 +43,7 @@ namespace Robust.Shared
+@@ -40,6 +40,7 @@ namespace Robust.Shared
              deps.Register<IRobustMappedStringSerializer, RobustMappedStringSerializer>();
              deps.Register<ISandboxHelper, SandboxHelper>();
              deps.Register<IManifoldManager, CollisionManager>();
@@ -7923,7 +9482,7 @@ index d743f5b..a13d203 100644
              deps.Register<IParallelManager, ParallelManager>();
              deps.Register<IParallelManagerInternal, ParallelManager>();
 diff --git a/Robust.Shared/Timing/PrecisionSleep.cs b/Robust.Shared/Timing/PrecisionSleep.cs
-index 328e021..13a9d2f 100644
+index 328e021cd..2091ef99f 100644
 --- a/Robust.Shared/Timing/PrecisionSleep.cs
 +++ b/Robust.Shared/Timing/PrecisionSleep.cs
 @@ -1,4 +1,4 @@
@@ -7932,6 +9491,15 @@ index 328e021..13a9d2f 100644
  using System.Runtime.InteropServices;
  using System.Threading;
  using TerraFX.Interop.Windows;
+@@ -24,7 +24,7 @@ internal abstract class PrecisionSleep : IDisposable
+         if (OperatingSystem.IsWindows() && Environment.OSVersion.Version.Build >= 17134)
+             return new PrecisionSleepWindowsHighResolution();
+ 
+-        if (OperatingSystem.IsLinux())
++        if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
+             return new PrecisionSleepLinuxNanosleep();
+ 
+         return new PrecisionSleepUniversal();
 @@ -141,7 +141,7 @@ internal sealed unsafe class PrecisionSleepLinuxNanosleep : PrecisionSleep
  #pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
      // ReSharper disable IdentifierTypo
@@ -7942,7 +9510,7 @@ index 328e021..13a9d2f 100644
  
      private struct timespec
 diff --git a/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs b/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
-index 0d3a182..22ec551 100644
+index 0d3a1829e..22ec5512c 100644
 --- a/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
 +++ b/Robust.Shared/Toolshed/ToolshedCommandImplementor.cs
 @@ -1,4 +1,4 @@
@@ -7961,7 +9529,7 @@ index 0d3a182..22ec551 100644
  
      private Expression GetParamExpr(ParameterInfo param, Type? pipedType, ParameterExpression args)
 diff --git a/Robust.Shared/Utility/ResPath.cs b/Robust.Shared/Utility/ResPath.cs
-index 1dc2126..f761352 100644
+index 1dc2126f0..f761352c4 100644
 --- a/Robust.Shared/Utility/ResPath.cs
 +++ b/Robust.Shared/Utility/ResPath.cs
 @@ -1,4 +1,4 @@
@@ -8002,7 +9570,7 @@ index 1dc2126..f761352 100644
  
      #endregion
 diff --git a/Robust.Shared/Utility/TypeHelpers.cs b/Robust.Shared/Utility/TypeHelpers.cs
-index 8831e60..2b32873 100644
+index 8831e60fa..2b328737c 100644
 --- a/Robust.Shared/Utility/TypeHelpers.cs
 +++ b/Robust.Shared/Utility/TypeHelpers.cs
 @@ -183,23 +183,53 @@ namespace Robust.Shared.Utility
@@ -8063,3 +9631,24 @@ index 8831e60..2b32873 100644
          }
  
          internal static bool HasParameterlessConstructor(this Type type, BindingFlags flags = BindingFlags.Instance | BindingFlags.Public)
+diff --git a/nuget.config b/nuget.config
+deleted file mode 100644
+index 9e5b0064c..000000000
+--- a/nuget.config
++++ /dev/null
+@@ -1,15 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<configuration>
+-  <packageSources>
+-    <add key="nuget" value="https://api.nuget.org/v3/index.json" />
+-    <add key="dotnet-eng" value="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/index.json" />
+-  </packageSources>
+-  <packageSourceMapping>
+-    <packageSource key="nuget">
+-      <package pattern="*" />
+-    </packageSource>
+-    <packageSource key="dotnet-eng">
+-      <package pattern="Microsoft.DotNet.RemoteExecutor" />
+-    </packageSource>
+-  </packageSourceMapping>
+-</configuration>

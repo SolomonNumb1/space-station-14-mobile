@@ -60,6 +60,7 @@ public sealed class ServerInfo
     [JsonPropertyName("auth")] public ServerAuth? Auth { get; set; }
     [JsonPropertyName("build")] public ServerBuildInfo? Build { get; set; }
     [JsonPropertyName("desc")] public string? Description { get; set; }
+    [JsonPropertyName("mobile_layout")] public JsonElement? MobileLayoutRaw { get; set; }
 
     [JsonPropertyName("links")] public JsonElement? LinksRaw { get; set; }
 

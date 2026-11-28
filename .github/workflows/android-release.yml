@@ -28,14 +28,11 @@ jobs:
 
       - name: Apply Mobile Patches
         run: |
+          git -C space-station-14/RobustToolbox apply --ignore-whitespace --whitespace=nowarn "$GITHUB_WORKSPACE/patches/mobile.patch"
+          git -C space-station-14/RobustToolbox/Lidgren.Network/Lidgren.Network apply --ignore-whitespace --whitespace=nowarn "$GITHUB_WORKSPACE/patches/mobile-lidgren.patch"
+          git -C space-station-14 apply --ignore-whitespace --whitespace=nowarn "$GITHUB_WORKSPACE/patches/client-fixes.patch"
           find space-station-14 -name "nuget.config" -type f -delete
           find RobustToolbox -name "nuget.config" -type f -delete 2>/dev/null || true
-          cd space-station-14/RobustToolbox
-          git apply --ignore-whitespace --whitespace=nowarn ../../patches/mobile.patch
-          cd ../..
-          cd space-station-14
-          git apply --ignore-whitespace --whitespace=nowarn ../patches/client-fixes.patch
-          cd ..
 
       - name: Read version
         id: ver

@@ -29,6 +29,7 @@ namespace Content.Android;
     Icon = "@mipmap/ic_launcher",
     RoundIcon = "@mipmap/ic_launcher_round",
     Theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen",
+    LaunchMode = global::Android.Content.PM.LaunchMode.SingleTop,
     ConfigurationChanges =
         global::Android.Content.PM.ConfigChanges.Orientation |
         global::Android.Content.PM.ConfigChanges.Keyboard |
@@ -57,6 +58,7 @@ public sealed class LauncherActivity : Activity
     private readonly HubClient _hubClient = new();
     private readonly AuthClient _authClient = new();
     private readonly AczClient _aczClient = new();
+    private readonly EngineDownloader _engineDownloader = new();
 
     private List<ServerListEntry> _servers = new();
     private Tab _activeTab = Tab.Servers;
@@ -77,6 +79,7 @@ public sealed class LauncherActivity : Activity
 
     private ServerInfo? _pendingServerInfo;
     private string? _pendingServerAddress;
+    private bool _pendingForceFallback;
 
     private string? _expandedServerAddress;
     private readonly Dictionary<string, ServerInfo> _serverInfoCache = new(StringComparer.OrdinalIgnoreCase);
@@ -633,7 +636,15 @@ public sealed class LauncherActivity : Activity
             RunOnUiThread(() =>
             {
                 _servers = list;
-                RenderServerList();
+                if (_activeTab == Tab.DirectConnect)
+                {
+                    var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
+                    _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total";
+                }
+                else
+                {
+                    RenderServerList();
+                }
             });
         }
         catch (Exception ex)
@@ -2352,8 +2363,18 @@ public sealed class LauncherActivity : Activity
                 return;
             }
 
+            var (engineOk, forceFallback) = await EnsureEngineReadyAsync(build, address);
+            if (!engineOk)
+            {
+                Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
+                _overlayBox.Visibility = ViewStates.Gone;
+                return;
+            }
+
             var cacheDir = Path.Combine(FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "content_cache");
             Directory.CreateDirectory(cacheDir);
+            var serverAddress = parsedAddress.ToString();
+            var connectAddress = UriHelper.GetConnectAddress(serverInfo, parsedAddress);
 
             string? targetZip = null;
 
@@ -2370,20 +2391,22 @@ public sealed class LauncherActivity : Activity
 
             if (targetZip != null && File.Exists(targetZip))
             {
-                ContentCacheManager.PurgeOldBuildForServer(this, _storage, parsedAddress.ToString(), targetZip);
+                ContentCacheManager.PurgeOldBuildForServer(this, _storage, serverAddress, connectAddress, targetZip);
                 Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
                 _overlayText.Text = "Launching game...";
-                LaunchGameWithZip(targetZip, serverInfo, parsedAddress.ToString());
+                LaunchGameWithZip(targetZip, serverInfo, serverAddress, forceFallback);
                 return;
             }
 
             _pendingServerInfo = serverInfo;
-            _pendingServerAddress = parsedAddress.ToString();
+            _pendingServerAddress = serverAddress;
+            _pendingForceFallback = forceFallback;
 
             _overlayProgress.Indeterminate = true;
             _overlayText.Text = "Downloading server content (check notification)...";
 
-            ContentDownloadService.Start(this, build, address, cacheDir);
+            var previousZipName = ContentCacheManager.FindDeltaBase(_storage, serverAddress, connectAddress, cacheDir);
+            ContentDownloadService.Start(this, build, address, cacheDir, previousZipName, forceFallback);
         }
         catch (Exception ex)
         {
@@ -2417,14 +2440,210 @@ public sealed class LauncherActivity : Activity
         });
     }
 
+    private async Task<(bool Proceed, bool ForceFallback)> EnsureEngineReadyAsync(ServerBuildInfo build, string serverAddress)
+    {
+        if (string.IsNullOrWhiteSpace(build.EngineVersion))
+            return (true, false);
+
+        var filesDir = FilesDir?.AbsolutePath ?? AppContext.BaseDirectory;
+        while (true)
+        {
+            var result = await _engineDownloader.ResolveOrDownloadAsync(
+                filesDir,
+                build.EngineVersion,
+                build.ForkId,
+                _storage.Data.EngineReleaseBaseUrl,
+                OnServiceProgressChanged);
+
+            if (result.Status == EngineResolveStatus.Available)
+                return (true, false);
+
+            var choice = await ShowMissingEngineDialogAsync(build, serverAddress, result);
+            if (choice == 1)
+                return (true, true);
+            if (choice == 2)
+                continue;
+            return (false, false);
+        }
+    }
+
+    private Task<int> ShowMissingEngineDialogAsync(ServerBuildInfo build, string serverAddress, EngineResolveResult result)
+    {
+        var tcs = new TaskCompletionSource<int>();
+        RunOnUiThread(() =>
+        {
+            var density = Resources?.DisplayMetrics?.Density ?? 1f;
+            var ver = build.EngineVersion ?? "unknown";
+            var fork = string.IsNullOrWhiteSpace(build.ForkId) ? "none" : build.ForkId;
+            var fallbackVer = MainActivity.BundledEngineVersion ?? "bundled";
+            var isNetworkError = result.Status == EngineResolveStatus.NetworkError;
+
+            var scroll = new ScrollView(this);
+            var view = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            view.Background = LauncherTheme.CreateBox(LauncherTheme.PopupBackground, 4, LauncherTheme.Separator, 1);
+            view.SetPadding((int)(18 * density), (int)(16 * density), (int)(18 * density), (int)(16 * density));
+
+            var title = new TextView(this)
+            {
+                Text = isNetworkError ? "Engine Download Failed" : "Engine Not Found",
+                TextSize = 16,
+                Typeface = Typeface.DefaultBold
+            };
+            title.SetTextColor(LauncherTheme.NanoGold);
+            title.SetPadding(0, 0, 0, (int)(8 * density));
+            view.AddView(title);
+
+            var msg = new TextView(this)
+            {
+                Text = isNetworkError
+                    ? $"Failed to download engine '{ver}'.\nYou can retry the download, launch anyway on the built-in fallback engine ({fallbackVer}), or cancel."
+                    : $"Engine '{ver}' is not available for download yet.\nYou can try launching anyway on the built-in fallback engine ({fallbackVer}), or report this missing engine.",
+                TextSize = 12
+            };
+            msg.SetTextColor(LauncherTheme.Foreground);
+            msg.SetPadding(0, 0, 0, (int)(10 * density));
+            view.AddView(msg);
+
+            var diagLines = $"Engine: {ver}\nFork: {fork}\nServer: {serverAddress}\nApp: {GetCurrentAppVersion()} (bundled {fallbackVer})";
+            if (isNetworkError && !string.IsNullOrWhiteSpace(result.ErrorMessage))
+                diagLines += $"\nError: {result.ErrorMessage}";
+
+            var diagView = new TextView(this)
+            {
+                Text = diagLines,
+                TextSize = 11
+            };
+            diagView.SetTextColor(LauncherTheme.SubText);
+            diagView.SetTextIsSelectable(true);
+            diagView.Background = LauncherTheme.CreateBox(LauncherTheme.HeaderBackground, 3, LauncherTheme.Separator, 1);
+            diagView.SetPadding((int)(10 * density), (int)(8 * density), (int)(10 * density), (int)(8 * density));
+            var diagLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = (int)(12 * density)
+            };
+            diagView.LayoutParameters = diagLp;
+            view.AddView(diagView);
+
+            var btnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            btnRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+
+            AlertDialog? dialog = null;
+
+            var secondaryBtn = new Button(this)
+            {
+                Text = isNetworkError ? "Retry" : "Report Issue",
+                TextSize = 11
+            };
+            secondaryBtn.Background = LauncherTheme.CreateBox(LauncherTheme.ControlMid, 3);
+            secondaryBtn.SetTextColor(LauncherTheme.Foreground);
+            secondaryBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(36 * density), 1.1f)
+            {
+                RightMargin = (int)(6 * density)
+            };
+            secondaryBtn.Click += (_, _) =>
+            {
+                if (isNetworkError)
+                {
+                    dialog?.Dismiss();
+                    tcs.TrySetResult(2);
+                }
+                else
+                {
+                    OpenMissingEngineIssue(ver, build.ForkId, serverAddress);
+                    dialog?.Dismiss();
+                    tcs.TrySetResult(0);
+                }
+            };
+            btnRow.AddView(secondaryBtn);
+
+            var cancelBtn = new Button(this)
+            {
+                Text = "Cancel",
+                TextSize = 11
+            };
+            cancelBtn.Background = LauncherTheme.CreateBox(LauncherTheme.RowAlternate, 3, LauncherTheme.Separator, 1);
+            cancelBtn.SetTextColor(LauncherTheme.Foreground);
+            cancelBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(36 * density), 0.9f)
+            {
+                RightMargin = (int)(6 * density)
+            };
+            cancelBtn.Click += (_, _) =>
+            {
+                dialog?.Dismiss();
+                tcs.TrySetResult(0);
+            };
+            btnRow.AddView(cancelBtn);
+
+            var runAnywayBtn = new Button(this)
+            {
+                Text = "Run Anyway",
+                TextSize = 11,
+                Typeface = Typeface.DefaultBold
+            };
+            runAnywayBtn.Background = LauncherTheme.CreateBox(LauncherTheme.ControlHigh, 3);
+            runAnywayBtn.SetTextColor(LauncherTheme.Foreground);
+            runAnywayBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(36 * density), 1.1f);
+            runAnywayBtn.Click += (_, _) =>
+            {
+                dialog?.Dismiss();
+                tcs.TrySetResult(1);
+            };
+            btnRow.AddView(runAnywayBtn);
+
+            view.AddView(btnRow);
+            scroll.AddView(view);
+
+            var builder = new AlertDialog.Builder(this);
+            builder.SetView(scroll);
+            builder.SetCancelable(true);
+            builder.SetOnCancelListener(new DialogCancelListener(() => tcs.TrySetResult(0)));
+
+            dialog = builder.Create();
+            dialog.Window?.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
+            dialog.Show();
+        });
+        return tcs.Task;
+    }
+
+    private sealed class DialogCancelListener(Action onCancel) : Java.Lang.Object, IDialogInterfaceOnCancelListener
+    {
+        public void OnCancel(IDialogInterface? dialog) => onCancel();
+    }
+
+    private void OpenMissingEngineIssue(string engineVersion, string? forkId, string serverAddress)
+    {
+        try
+        {
+            var title = Uri.EscapeDataString($"Missing engine: {engineVersion}");
+            var summary = CrashReporter.GetDeviceSummary().Trim();
+            var body = Uri.EscapeDataString(
+                $"### Missing Android Engine Request\n" +
+                $"- **Engine Version:** `{engineVersion}`\n" +
+                $"- **Fork ID:** `{(string.IsNullOrWhiteSpace(forkId) ? "none" : forkId)}`\n" +
+                $"- **Server Address:** `{serverAddress}`\n\n" +
+                $"```text\n{summary}\n```\n");
+            var url = $"{LauncherData.DefaultIssuesNewUrl}?title={title}&body={body}";
+            StartActivity(new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(url)));
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Warn("SS14Launcher", $"Failed to open issue URL: {ex.Message}");
+            Toast.MakeText(this, "Could not open browser for GitHub issue.", ToastLength.Short)?.Show();
+        }
+    }
+
     private void OnServiceDownloadCompleted(string targetZip)
     {
         RunOnUiThread(() =>
         {
-            ContentCacheManager.PurgeOldBuildForServer(this, _storage, _pendingServerAddress ?? "", targetZip);
+            var serverAddress = _pendingServerAddress ?? "";
+            var connectAddress = UriHelper.TryParseSs14Uri(serverAddress, out var parsedAddress)
+                ? UriHelper.GetConnectAddress(_pendingServerInfo, parsedAddress)
+                : "";
+            ContentCacheManager.PurgeOldBuildForServer(this, _storage, serverAddress, connectAddress, targetZip);
             Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
             _overlayText.Text = "Launching game...";
-            LaunchGameWithZip(targetZip, _pendingServerInfo, _pendingServerAddress ?? "");
+            LaunchGameWithZip(targetZip, _pendingServerInfo, serverAddress, _pendingForceFallback);
         });
     }
 
@@ -2438,12 +2657,13 @@ public sealed class LauncherActivity : Activity
         });
     }
 
-    private void LaunchGameWithZip(string? targetZip, ServerInfo? serverInfo, string ss14Address)
+    private void LaunchGameWithZip(string? targetZip, ServerInfo? serverInfo, string ss14Address, bool forceFallback = false)
     {
         _overlayBox.Visibility = ViewStates.Gone;
 
         var intent = new Intent(this, typeof(MainActivity));
         intent.AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop);
+        intent.PutExtra("force_fallback_engine", forceFallback);
         if (targetZip != null && File.Exists(targetZip))
         {
             intent.PutExtra("mount_zip", targetZip);
@@ -2452,24 +2672,51 @@ public sealed class LauncherActivity : Activity
         var parsedAddr = UriHelper.TryParseSs14Uri(ss14Address, out var pAddr) ? pAddr : new Uri("ss14://127.0.0.1:1212");
         var realConnectAddr = UriHelper.GetConnectAddress(serverInfo, parsedAddr);
 
+        try
+        {
+            if (Uri.TryCreate(realConnectAddr, UriKind.Absolute, out var connUri) &&
+                !System.Net.IPAddress.TryParse(connUri.Host, out _))
+            {
+                var addrs = System.Threading.Tasks.Task
+                    .Run(() => Java.Net.InetAddress.GetAllByName(connUri.Host))
+                    .WaitAsync(TimeSpan.FromSeconds(4))
+                    .GetAwaiter()
+                    .GetResult();
+                if (addrs != null && addrs.Length > 0)
+                {
+                    var chosenAddr = addrs.FirstOrDefault(a => a is Java.Net.Inet4Address)?.HostAddress
+                                     ?? addrs[0].HostAddress;
+                    if (!string.IsNullOrEmpty(chosenAddr))
+                    {
+                        var pct = chosenAddr.IndexOf('%');
+                        if (pct >= 0) chosenAddr = chosenAddr.Substring(0, pct);
+                        var formattedHost = chosenAddr.Contains(':') ? $"[{chosenAddr}]" : chosenAddr;
+                        var port = connUri.Port > 0 ? connUri.Port : 1212;
+                        var path = string.IsNullOrEmpty(connUri.AbsolutePath) ? "/" : connUri.AbsolutePath;
+                        realConnectAddr = $"{connUri.Scheme}://{formattedHost}:{port}{path}";
+                        global::Android.Util.Log.Info("SS14Launcher", $"Pre-resolved '{connUri.Host}' -> '{chosenAddr}': {realConnectAddr}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Warn("SS14Launcher", $"Pre-resolve DNS failed for {realConnectAddr}: {ex.Message}");
+        }
+
         global::Android.Util.Log.Info("SS14Launcher", $"Launching MainActivity: connect_addr={realConnectAddr}, ss14_addr={ss14Address}, mount_zip={targetZip}");
 
         intent.PutExtra("connect_addr", realConnectAddr);
         intent.PutExtra("ss14_addr", ss14Address);
+        if (serverInfo?.MobileLayoutRaw is { ValueKind: JsonValueKind.Object } mobileLayoutEl)
+        {
+            intent.PutExtra("server_mobile_layout", mobileLayoutEl.GetRawText());
+        }
 
         var prefs = GetSharedPreferences("ss14_mobile_config", FileCreationMode.Private);
         if (prefs != null)
         {
-            var s = prefs.GetFloat("mobile_scale", 1.0f);
-            intent.PutExtra("cvar_build_mobile.controls_scale", s.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
-            var o = prefs.GetFloat("mobile_opacity", 0.85f);
-            intent.PutExtra("cvar_build_mobile.controls_opacity", o.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var stickScale = prefs.GetFloat("mobile_stick_scale", 1.0f);
-            intent.PutExtra("cvar_build_mobile.thumbstick_scale", stickScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var guiScale = prefs.GetFloat("gui_scale", 1.0f);
-            intent.PutExtra("cvar_build_display.uiScale", guiScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var dispRes = prefs.GetString("display_resolution", "native") ?? "native";
-            intent.PutExtra("display_resolution", dispRes);
+            ApplyMobilePrefsToIntent(intent, prefs);
         }
 
         if (!string.IsNullOrEmpty(serverInfo?.Auth?.PublicKey))
@@ -2485,11 +2732,11 @@ public sealed class LauncherActivity : Activity
             {
                 intent.PutExtra("engine_version", build.EngineVersion);
                 intent.PutExtra("cvar_build_engine_version", build.EngineVersion);
-                var cluster = MainActivity.DetectEngineCluster(build.EngineVersion);
+                var cluster = MainActivity.DetectEngineCluster(build.EngineVersion, build.ForkId, FilesDir?.AbsolutePath, forceFallback);
                 if (!string.IsNullOrEmpty(cluster))
                 {
                     intent.PutExtra("engine_cluster", cluster);
-                    MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion);
+                    MainActivity.EnsureEngineInstalled(FilesDir?.AbsolutePath, build.EngineVersion, build.ForkId, forceFallback);
                 }
             }
             if (!string.IsNullOrEmpty(build.ManifestHash)) intent.PutExtra("cvar_build_manifest_hash", build.ManifestHash);
@@ -2692,18 +2939,26 @@ public sealed class LauncherActivity : Activity
         var prefs = GetSharedPreferences("ss14_mobile_config", FileCreationMode.Private);
         if (prefs != null)
         {
-            var s = prefs.GetFloat("mobile_scale", 1.0f);
-            intent.PutExtra("cvar_build_mobile.controls_scale", s.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
-            var o = prefs.GetFloat("mobile_opacity", 0.85f);
-            intent.PutExtra("cvar_build_mobile.controls_opacity", o.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var stickScale = prefs.GetFloat("mobile_stick_scale", 1.0f);
-            intent.PutExtra("cvar_build_mobile.thumbstick_scale", stickScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var guiScale = prefs.GetFloat("gui_scale", 1.0f);
-            intent.PutExtra("cvar_build_display.uiScale", guiScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
-            var dispRes = prefs.GetString("display_resolution", "native") ?? "native";
-            intent.PutExtra("display_resolution", dispRes);
+            ApplyMobilePrefsToIntent(intent, prefs);
         }
         StartActivity(intent);
+    }
+
+    private static void ApplyMobilePrefsToIntent(ISharedPreferences prefs, Intent intent)
+        => ApplyMobilePrefsToIntent(intent, prefs);
+
+    private static void ApplyMobilePrefsToIntent(Intent intent, ISharedPreferences prefs)
+    {
+        var s = prefs.GetFloat("mobile_scale", 1.0f);
+        intent.PutExtra("cvar_build_mobile.controls_scale", s.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+        var o = prefs.GetFloat("mobile_opacity", 0.85f);
+        intent.PutExtra("cvar_build_mobile.controls_opacity", o.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        var stickScale = prefs.GetFloat("mobile_stick_scale", 1.0f);
+        intent.PutExtra("cvar_build_mobile.thumbstick_scale", stickScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        var guiScale = prefs.GetFloat("gui_scale", 1.0f);
+        intent.PutExtra("cvar_build_display.uiScale", guiScale.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+        var dispRes = prefs.GetString("display_resolution", "native") ?? "native";
+        intent.PutExtra("display_resolution", dispRes);
     }
 
     private void OpenUrl(string url)
@@ -2716,7 +2971,7 @@ public sealed class LauncherActivity : Activity
         catch {}
     }
 
-    public const string CurrentAppVersion = "v1.3.0";
+    public const string CurrentAppVersion = "v1.4.0";
 
 
     public string GetCurrentAppVersion()

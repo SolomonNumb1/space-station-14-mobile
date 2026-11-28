@@ -15,7 +15,7 @@ public sealed class HubClient
 {
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(15)
+        Timeout = TimeSpan.FromSeconds(25)
     };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -39,7 +39,7 @@ public sealed class HubClient
             try
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts.CancelAfter(TimeSpan.FromSeconds(8));
+                cts.CancelAfter(TimeSpan.FromSeconds(20));
 
                 var entries = await Http.GetFromJsonAsync<ServerListEntry[]>(endpoint, JsonOptions, cts.Token);
                 if (entries == null) continue;
@@ -74,8 +74,7 @@ public sealed class HubClient
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            // [SolomonNumb1] extended 25s timeout for direct server pings to accommodate high latency mobile networks
-            cts.CancelAfter(TimeSpan.FromSeconds(25));
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
 
             global::Android.Util.Log.Info("SS14Launcher", $"Querying direct server info: {infoAddr}");
             var info = await Http.GetFromJsonAsync<ServerInfo>(infoAddr, JsonOptions, cts.Token);
@@ -94,24 +93,42 @@ public sealed class HubClient
         var hub = fallbackHubUrl ?? "https://hub.spacestation14.com/";
         if (!hub.EndsWith('/')) hub += "/";
 
-        try
-        {
-            var hubInfoUrl = $"{hub}api/servers/info?url={Uri.EscapeDataString(parsedAddress.ToString())}";
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
+        var normalized = address.Trim();
+        if (!normalized.Contains("://", StringComparison.Ordinal))
+            normalized = "ss14://" + normalized;
 
-            global::Android.Util.Log.Info("SS14Launcher", $"Querying hub server info: {hubInfoUrl}");
-            var info = await Http.GetFromJsonAsync<ServerInfo>(hubInfoUrl, JsonOptions, cts.Token);
-            if (info != null)
-            {
-                PostProcessServerInfo(info, parsedAddress);
-                global::Android.Util.Log.Info("SS14Launcher", $"Hub server info succeeded: connect={info.ConnectAddress}, acz={info.Build?.Acz}");
-                return info;
-            }
-        }
-        catch (Exception ex)
+        var candidates = new List<string>(3);
+        void AddCandidate(string value)
         {
-            global::Android.Util.Log.Warn("SS14Launcher", $"Hub server info query failed: {ex.Message}");
+            if (!string.IsNullOrEmpty(value) && !candidates.Contains(value, StringComparer.Ordinal))
+                candidates.Add(value);
+        }
+
+        AddCandidate(normalized);
+        AddCandidate(normalized.TrimEnd('/'));
+        AddCandidate(parsedAddress.ToString());
+
+        foreach (var candidateUrl in candidates)
+        {
+            try
+            {
+                var hubInfoUrl = $"{hub}api/servers/info?url={Uri.EscapeDataString(candidateUrl)}";
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(8));
+
+                global::Android.Util.Log.Info("SS14Launcher", $"Querying hub server info: {hubInfoUrl}");
+                var info = await Http.GetFromJsonAsync<ServerInfo>(hubInfoUrl, JsonOptions, cts.Token);
+                if (info != null)
+                {
+                    PostProcessServerInfo(info, parsedAddress);
+                    global::Android.Util.Log.Info("SS14Launcher", $"Hub server info succeeded: connect={info.ConnectAddress}, acz={info.Build?.Acz}");
+                    return info;
+                }
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Warn("SS14Launcher", $"Hub server info query failed for '{candidateUrl}': {ex.Message}");
+            }
         }
 
         return null;

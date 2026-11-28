@@ -25,11 +25,17 @@ public sealed class LauncherData
     [JsonPropertyName("lastServer")]
     public string? LastServer { get; set; }
 
+    public const string DefaultEngineReleaseBaseUrl = "https://github.com/SolomonNumb1/RobustToolbox/releases/download/android-engines";
+    public const string DefaultIssuesNewUrl = "https://github.com/SolomonNumb1/space-station-14-mobile/issues/new";
+
     [JsonPropertyName("hubUrls")]
     public List<string> HubUrls { get; set; } = new()
     {
         "https://hub.spacestation14.com/"
     };
+
+    [JsonPropertyName("engineReleaseBaseUrl")]
+    public string EngineReleaseBaseUrl { get; set; } = DefaultEngineReleaseBaseUrl;
 
     [JsonPropertyName("disclaimerAccepted")]
     public bool DisclaimerAccepted { get; set; } = false;
@@ -90,6 +96,8 @@ public sealed class LauncherStorage
                     if (data != null)
                     {
                         data.HubUrls = new List<string> { "https://hub.spacestation14.com/" };
+                        if (string.IsNullOrWhiteSpace(data.EngineReleaseBaseUrl))
+                            data.EngineReleaseBaseUrl = LauncherData.DefaultEngineReleaseBaseUrl;
                         Data = data;
                         CheckAndImportAuthJson(dir);
                         Save();
@@ -251,25 +259,56 @@ public sealed class LauncherStorage
         return s.TrimEnd('/').ToLowerInvariant();
     }
 
-    public string? GetServerBuildZip(string address)
+    public string[] GetServerBuildCandidates(string address, string connectAddress)
     {
         lock (_lock)
         {
-            var key = NormalizeServerKey(address);
-            return Data.ServerBuildCache.TryGetValue(key, out var zip) ? zip : null;
+            var addressKey = NormalizeServerKey(address);
+            var connectKey = NormalizeServerKey(connectAddress);
+            var candidates = new List<string>();
+            if (Data.ServerBuildCache.TryGetValue(connectKey, out var connectZip))
+                candidates.Add(connectZip);
+            if (Data.ServerBuildCache.TryGetValue(addressKey, out var addressZip))
+                candidates.Add(addressZip);
+
+            // Existing installs only recorded the address entered in the launcher.
+            // A matching host can supply a delta base. Each reused file is checked against the new manifest.
+            if (TryGetServerHost(connectKey, out var host))
+            {
+                foreach (var (key, zip) in Data.ServerBuildCache)
+                {
+                    if (TryGetServerHost(key, out var cachedHost) && string.Equals(host, cachedHost, StringComparison.OrdinalIgnoreCase))
+                        candidates.Add(zip);
+                }
+            }
+
+            return candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
 
-    public void SetServerBuildZip(string address, string zipFileName)
+    private static bool TryGetServerHost(string key, out string host)
+    {
+        host = Uri.TryCreate($"ss14://{key}", UriKind.Absolute, out var uri) ? uri.Host : string.Empty;
+        return host.Length > 0;
+    }
+
+    public string[] SetServerBuildZip(string address, string connectAddress, string zipFileName)
     {
         lock (_lock)
         {
-            var key = NormalizeServerKey(address);
-            if (!string.IsNullOrEmpty(key))
+            var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in new[] { NormalizeServerKey(address), NormalizeServerKey(connectAddress) })
             {
+                if (key.Length == 0)
+                    continue;
+                if (Data.ServerBuildCache.TryGetValue(key, out var previous))
+                    replaced.Add(previous);
                 Data.ServerBuildCache[key] = zipFileName;
-                Save();
             }
+
+            Save();
+            replaced.ExceptWith(Data.ServerBuildCache.Values);
+            return replaced.ToArray();
         }
     }
 

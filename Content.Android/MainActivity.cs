@@ -3,6 +3,8 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
 using Android.App;
 using Android.OS;
 using Android.Views;
@@ -468,6 +470,9 @@ namespace Content.Android
 
                 AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
                 {
+                    if (DetectEngineCluster(LaunchEngineVersion, LaunchBuildCVars.GetValueOrDefault("fork_id")) != null)
+                        return null;
+
                     var name = new AssemblyName(args.Name).Name;
                     foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
                     {
@@ -501,126 +506,255 @@ namespace Content.Android
         public static string? LaunchPubKey;
         public static string? LaunchEngineVersion;
         public static string? LaunchEngineCluster;
+        public static bool LaunchForceFallbackEngine;
+        public static string? LaunchServerMobileLayout;
         public static readonly System.Collections.Generic.Dictionary<string, string> LaunchBuildCVars = new();
 
-        public static string? DetectEngineCluster(string? engineVersion)
+        private static readonly string[] EngineResourceNames = typeof(MainActivity).Assembly.GetManifestResourceNames();
+
+        public static string? BundledEngineVersion { get; } = Array.Find(
+            typeof(MainActivity).Assembly.GetCustomAttributes(typeof(AssemblyMetadataAttribute), false)
+                .OfType<AssemblyMetadataAttribute>().ToArray(),
+            a => a.Key == "BundledEngineVersion")?.Value;
+
+        private static string? FindEngineResource(string packageId)
+        {
+            return Array.Find(EngineResourceNames,
+                name => name.EndsWith($".Robust.Android.{packageId}.zip", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string? FindCachedEngineZip(string? filesDir, string packageId)
+        {
+            var baseDir = string.IsNullOrEmpty(filesDir) ? "/data/data/io.spacestation14.android/files" : filesDir;
+            var path = Path.Combine(baseDir, "engine_cache", $"Robust.Android.{packageId}.zip");
+            return File.Exists(path) && new FileInfo(path).Length > 0 ? path : null;
+        }
+
+        public static bool IsEnginePackageId(string value)
+        {
+            if (value.Length is 0 or > 96)
+                return false;
+
+            foreach (var c in value)
+            {
+                if (!char.IsAsciiLetterOrDigit(c) && c is not '.' and not '-' and not '_')
+                    return false;
+            }
+
+            return value != "." && value != "..";
+        }
+
+        public static bool IsBundledEngineCompatible(string? engineVersion)
+        {
+            if (string.IsNullOrWhiteSpace(engineVersion))
+                return true;
+
+            if (string.IsNullOrWhiteSpace(BundledEngineVersion))
+                return false;
+
+            return string.Equals(engineVersion, BundledEngineVersion, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsEngineAvailableLocally(string? filesDir, string? engineVersion, string? forkId, out string? packageId)
+        {
+            packageId = null;
+            if (string.IsNullOrWhiteSpace(engineVersion))
+                return true;
+
+#if ENGINE_SMOKE_TEST
+            if (HasSmokeEngine(engineVersion))
+            {
+                packageId = "smoke";
+                return true;
+            }
+#endif
+
+            if (!string.IsNullOrWhiteSpace(forkId))
+            {
+                var forkPackage = $"{engineVersion}.{forkId}";
+                if (IsEnginePackageId(forkPackage) &&
+                    (FindCachedEngineZip(filesDir, forkPackage) != null || FindEngineResource(forkPackage) != null))
+                {
+                    packageId = forkPackage;
+                    return true;
+                }
+            }
+
+            if (IsEnginePackageId(engineVersion) &&
+                (FindCachedEngineZip(filesDir, engineVersion) != null || FindEngineResource(engineVersion) != null))
+            {
+                packageId = engineVersion;
+                return true;
+            }
+
+            if (IsBundledEngineCompatible(engineVersion))
+                return true;
+
+            return false;
+        }
+
+        public static string? DetectEngineCluster(string? engineVersion, string? forkId = null, string? filesDir = null, bool forceFallback = false)
         {
             if (string.IsNullOrEmpty(engineVersion))
                 return null;
 
-            if (engineVersion.StartsWith("274.") || engineVersion.StartsWith("275.") || engineVersion.StartsWith("276.") || engineVersion.StartsWith("277.") || engineVersion.StartsWith("278."))
-                return "276";
+            if (IsEngineAvailableLocally(filesDir, engineVersion, forkId, out var exactId))
+                return exactId;
 
-            if (engineVersion.StartsWith("286.") || engineVersion.StartsWith("288.") || engineVersion.StartsWith("289."))
-                return "289";
+            if (!forceFallback)
+                return null;
 
-            if (engineVersion.StartsWith("264.") || engineVersion.StartsWith("266.") || engineVersion.StartsWith("267.") || engineVersion.StartsWith("268.") || engineVersion.StartsWith("270.") || engineVersion.StartsWith("272."))
-                return "264";
-
-            return null; // Modern cluster (290-296+), bundled in APK
+            return null;
         }
 
-        public static void EnsureEngineInstalled(string? filesDir, string? engineVersion)
+        public static string? EnsureEngineInstalled(string? filesDir, string? engineVersion, string? forkId = null, bool forceFallback = false)
         {
+            var cluster = DetectEngineCluster(engineVersion, forkId, filesDir, forceFallback);
+            if (cluster == null)
+            {
+                if (!IsBundledEngineCompatible(engineVersion) && !forceFallback)
+                    throw new InvalidOperationException($"Engine '{engineVersion}' is not installed locally.");
+                return null;
+            }
+
             if (string.IsNullOrEmpty(filesDir))
                 filesDir = "/data/data/io.spacestation14.android/files";
 
-            var cluster = DetectEngineCluster(engineVersion);
-            if (string.IsNullOrEmpty(cluster))
-                return;
+            using var stream = OpenEngineArchive(filesDir, cluster);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+            var clusterDir = Path.Combine(filesDir, "engines", cluster);
+            var engineDir = Path.Combine(clusterDir, hash);
+            if (Directory.Exists(engineDir))
+                return engineDir;
 
-            var engineDir = Path.Combine(filesDir, "engines", cluster);
-            var clientDll = Path.Combine(engineDir, "Robust.Client.dll");
-            var sharedDll = Path.Combine(engineDir, "Robust.Shared.dll");
-
-            if (File.Exists(clientDll) && File.Exists(sharedDll))
-                return;
-
+            var stagingDir = Path.Combine(clusterDir, $".extract-{Guid.NewGuid():N}");
             try
             {
-                Directory.CreateDirectory(engineDir);
-                var assembly = typeof(MainActivity).Assembly;
+                Directory.CreateDirectory(stagingDir);
+                stream.Position = 0;
+                using var archive = new ZipArchive(stream);
+                archive.ExtractToDirectory(stagingDir);
 
-                string? foundResource = null;
-                foreach (var name in assembly.GetManifestResourceNames())
+                try
                 {
-                    if (name.EndsWith($"Robust.Android.{cluster}.zip", StringComparison.OrdinalIgnoreCase))
-                    {
-                        foundResource = name;
-                        break;
-                    }
+                    Directory.Move(stagingDir, engineDir);
+                }
+                catch (IOException) when (Directory.Exists(engineDir))
+                {
                 }
 
-                if (foundResource != null)
-                {
-                    using var stream = assembly.GetManifestResourceStream(foundResource);
-                    if (stream != null)
-                    {
-                        using var archive = new System.IO.Compression.ZipArchive(stream);
-                        archive.ExtractToDirectory(engineDir, overwriteFiles: true);
-                        global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Extracted embedded engine cluster '{cluster}' to {engineDir}");
-                        return;
-                    }
-                }
-
-                global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Embedded engine '{cluster}' not found in resources.");
+                global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Installed engine '{cluster}' in {engineDir}");
+                return engineDir;
             }
-            catch (Exception ex)
+            finally
             {
-                global::Android.Util.Log.Error("SS14_LOG", $"[DynamicEngine] Failed extracting engine cluster '{cluster}': {ex}");
+                if (Directory.Exists(stagingDir))
+                    Directory.Delete(stagingDir, recursive: true);
             }
         }
 
-        public static (Assembly shared, Assembly client) LoadEngineAssemblies(string filesDir, string? engineVersion)
+        private static Stream OpenEngineArchive(string filesDir, string cluster)
         {
-            var cluster = DetectEngineCluster(engineVersion);
-            if (!string.IsNullOrEmpty(cluster))
+#if ENGINE_SMOKE_TEST
+            if (cluster == "smoke")
+                return File.OpenRead(Path.Combine(SmokeEngineDirectory, "engine.zip"));
+#endif
+            var cachedZip = FindCachedEngineZip(filesDir, cluster);
+            if (cachedZip != null)
+                return File.OpenRead(cachedZip);
+
+            var resourceName = FindEngineResource(cluster)
+                ?? throw new InvalidOperationException($"Engine archive '{cluster}' is missing.");
+            return typeof(MainActivity).Assembly.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Cannot open embedded engine '{cluster}'.");
+        }
+
+#if ENGINE_SMOKE_TEST
+        private static string SmokeEngineDirectory =>
+            Path.Combine(global::Android.App.Application.Context.FilesDir!.AbsolutePath, "engine-smoke");
+
+        private static bool HasSmokeEngine(string version)
+        {
+            var versionFile = Path.Combine(SmokeEngineDirectory, "version.txt");
+            return File.Exists(versionFile)
+                && File.Exists(Path.Combine(SmokeEngineDirectory, "engine.zip"))
+                && string.Equals(File.ReadAllText(versionFile).Trim(), version, StringComparison.Ordinal);
+        }
+#endif
+
+        private sealed class EngineLoadContext(string directory) : AssemblyLoadContext("Robust Android")
+        {
+            protected override Assembly? Load(AssemblyName assemblyName)
             {
-                EnsureEngineInstalled(filesDir, engineVersion);
-
-                var engineDir = Path.Combine(filesDir, "engines", cluster);
-                var sharedPath = Path.Combine(engineDir, "Robust.Shared.dll");
-                var clientPath = Path.Combine(engineDir, "Robust.Client.dll");
-
-                if (File.Exists(sharedPath) && File.Exists(clientPath))
-                {
-                    global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Loading custom engine cluster '{cluster}' for version '{engineVersion}' from {engineDir}");
-
-                    AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
-                    {
-                        var asmName = new AssemblyName(args.Name).Name;
-                        if (!string.IsNullOrEmpty(asmName))
-                        {
-                            var dllPath = Path.Combine(engineDir, $"{asmName}.dll");
-                            if (File.Exists(dllPath))
-                            {
-                                try
-                                {
-                                    return Assembly.LoadFrom(dllPath);
-                                }
-                                catch (Exception ex)
-                                {
-                                    global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Error loading dependency {asmName} from {dllPath}: {ex.Message}");
-                                }
-                            }
-                        }
-                        return null;
-                    };
-
-                    var loadedShared = Assembly.LoadFrom(sharedPath);
-                    var loadedClient = Assembly.LoadFrom(clientPath);
-                    return (loadedShared, loadedClient);
-                }
-                else
-                {
-                    global::Android.Util.Log.Warn("SS14_LOG", $"[DynamicEngine] Cluster '{cluster}' requested for '{engineVersion}', but not found in {engineDir}. Falling back to bundled APK engine.");
-                }
+                var path = Path.Combine(directory, $"{assemblyName.Name}.dll");
+                return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
             }
 
-            global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Using bundled APK engine for version '{engineVersion ?? "bundled"}'");
-            var bundledShared = Assembly.Load("Robust.Shared");
-            var bundledClient = Assembly.Load("Robust.Client");
-            return (bundledShared, bundledClient);
+            protected override IntPtr LoadUnmanagedDll(string name)
+            {
+                // The legacy OpenTK binding falls back to the Android library for its AL import.
+                return name == "AL"
+                    ? NativeLibrary.Load("libopenal_hook.so", typeof(MainActivity).Assembly, null)
+                    : IntPtr.Zero;
+            }
+        }
+
+        private bool IsConstrainedMemoryDevice()
+        {
+            try
+            {
+                var am = (ActivityManager?)GetSystemService(ActivityService);
+                if (am == null) return false;
+                var info = new ActivityManager.MemoryInfo();
+                am.GetMemoryInfo(info);
+                return info.TotalMem > 0 && info.TotalMem <= 8400L * 1024L * 1024L;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static (Assembly shared, Assembly client, string resourceDir) LoadEngineAssemblies(string filesDir, string? engineVersion, string? forkId, bool forceFallback = false)
+        {
+            var engineDir = EnsureEngineInstalled(filesDir, engineVersion, forkId, forceFallback);
+            if (engineDir != null)
+            {
+                if (!File.Exists(Path.Combine(engineDir, "resources.zip")))
+                    throw new InvalidOperationException($"Engine resources are missing for version '{engineVersion}'.");
+
+                var context = new EngineLoadContext(Path.GetFullPath(engineDir));
+                var shared = context.LoadFromAssemblyName(new AssemblyName("Robust.Shared"));
+                var client = context.LoadFromAssemblyName(new AssemblyName("Robust.Client"));
+                var maths = context.LoadFromAssemblyName(new AssemblyName("Robust.Shared.Maths"));
+                if (AssemblyLoadContext.GetLoadContext(shared) != context ||
+                    AssemblyLoadContext.GetLoadContext(client) != context ||
+                    AssemblyLoadContext.GetLoadContext(maths) != context)
+                {
+                    throw new InvalidOperationException($"Incomplete engine package for version '{engineVersion}'.");
+                }
+
+                try
+                {
+                    var openAlAsm = context.LoadFromAssemblyName(new AssemblyName("OpenTK.Audio.OpenAL"));
+                    var prop = openAlAsm.GetType("OpenTK.Audio.OpenAL.OpenALLibraryNameContainer")?.GetProperty("OverridePath");
+                    prop?.SetValue(null, "libopenal_hook.so");
+                }
+                catch { }
+
+                var packageId = DetectEngineCluster(engineVersion, forkId, filesDir, forceFallback);
+#if ENGINE_SMOKE_TEST
+                if (packageId == "smoke")
+                    packageId = $"smoke-{Path.GetFileName(engineDir)}";
+#endif
+                JoinTestTrace.Record("engine", packageId);
+                global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Selected '{packageId}' for server engine '{engineVersion}'. Loaded {shared.GetName().Version} from {engineDir}, Maths: {maths.Location}");
+                return (shared, client, engineDir);
+            }
+
+            JoinTestTrace.Record("engine", forceFallback ? "bundled-fallback" : "bundled");
+            global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Using bundled APK engine ({BundledEngineVersion ?? "unknown"}) for version '{engineVersion ?? "bundled"}'");
+            return (Assembly.Load("Robust.Shared"), Assembly.Load("Robust.Client"), filesDir);
         }
 
         private static void EnsureResourcesExtracted(string? filesDir)
@@ -629,7 +763,7 @@ namespace Content.Android
                 filesDir = "/data/data/io.spacestation14.android/files";
             var zipFile = Path.Combine(filesDir, "resources.zip");
             var verFile = Path.Combine(filesDir, "resources.version");
-            var currentVer = typeof(MainActivity).Assembly.GetName().Version?.ToString() ?? "1.3.0";
+            var currentVer = typeof(MainActivity).Assembly.GetName().Version?.ToString() ?? "1.4.0";
             try
             {
                 if (!File.Exists(zipFile) || new FileInfo(zipFile).Length == 0 || !File.Exists(verFile) || File.ReadAllText(verFile).Trim() != currentVer)
@@ -666,11 +800,34 @@ namespace Content.Android
             }
         }
 
+        private static unsafe void DisableMonoBranchOptimization()
+        {
+            if (!NativeLibrary.TryLoad("libmonosgen-2.0.so", out var monoLib) ||
+                !NativeLibrary.TryGetExport(monoLib, "mono_jit_parse_options", out var parseFn))
+            {
+                return;
+            }
+
+            var argPtr = Marshal.StringToHGlobalAnsi("-O=-branch");
+            try
+            {
+                var argv = stackalloc nint[1];
+                argv[0] = argPtr;
+                var fn = (delegate* unmanaged[Cdecl]<int, nint*, int>)parseFn;
+                fn(1, argv);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(argPtr);
+            }
+        }
+
         protected override void OnCreate(Bundle? savedInstanceState)
         {
             try
             {
-                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep,nursery-size=16m");
+                DisableMonoBranchOptimization();
+                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=32m,soft-heap-limit=512m");
             }
             catch { }
 
@@ -693,8 +850,13 @@ namespace Content.Android
                 LaunchToken = Intent?.GetStringExtra("token") ?? LaunchToken;
                 LaunchUserId = Intent?.GetStringExtra("userid") ?? LaunchUserId;
                 LaunchPubKey = Intent?.GetStringExtra("pubkey") ?? LaunchPubKey;
-                LaunchEngineVersion = Intent?.GetStringExtra("engine_version") ?? LaunchEngineVersion;
+                var poolThreads = Math.Clamp(System.Environment.ProcessorCount, 6, 8);
+                System.Threading.ThreadPool.SetMinThreads(2, 2);
+                System.Threading.ThreadPool.SetMaxThreads(poolThreads, poolThreads);
+            LaunchEngineVersion = Intent?.GetStringExtra("engine_version") ?? LaunchEngineVersion;
                 LaunchEngineCluster = Intent?.GetStringExtra("engine_cluster") ?? LaunchEngineCluster;
+                LaunchForceFallbackEngine = Intent?.GetBooleanExtra("force_fallback_engine", false) ?? LaunchForceFallbackEngine;
+                LaunchServerMobileLayout = Intent?.GetStringExtra("server_mobile_layout") ?? LaunchServerMobileLayout;
 
                 LaunchBuildCVars.Clear();
                 if (Intent?.Extras != null)
@@ -738,6 +900,12 @@ namespace Content.Android
             }
             catch {}
             AppDomain.CurrentDomain.SetData("SS14_IS_HARDWARE_KEYBOARD_CONNECTED", (Func<bool>)IsHardwareKeyboardConnected);
+            AppDomain.CurrentDomain.SetData("SS14_ANDROID_HTTP_HANDLER", (Func<System.Net.Http.HttpMessageHandler>)(() =>
+                new global::Xamarin.Android.Net.AndroidMessageHandler
+                {
+                    AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+                }));
+            AppDomain.CurrentDomain.SetData("SS14_ENSURE_MIC_PERMISSION", (Func<bool>)EnsureMicrophonePermission);
             AppDomain.CurrentDomain.SetData("SS14_DISMISS_SOFT_KEYBOARD_IF_HARDWARE", (Action)(() =>
             {
                 if (IsHardwareKeyboardConnected())
@@ -745,8 +913,136 @@ namespace Content.Android
                     Instance?.RunOnUiThread(DismissSoftKeyboard);
                 }
             }));
+            InstallOpenALMicHook();
             UpdateHardwareKeyboardState();
             ApplyImmersiveMode();
+        }
+
+        private const int RequestCodeRecordAudio = 1002;
+        private static readonly object _micPermissionLock = new();
+        private static System.Threading.Tasks.TaskCompletionSource<bool>? _micPermissionTcs;
+        private static bool _micRequestedThisSession;
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvCdecl) })]
+        private static int NativeEnsureMicPermission()
+        {
+            return EnsureMicrophonePermission() ? 1 : 0;
+        }
+
+        private static unsafe void InstallOpenALMicHook()
+        {
+            try
+            {
+                if (!NativeLibrary.TryLoad("libopenal_hook.so", typeof(MainActivity).Assembly, null, out var hookLib))
+                    return;
+
+                if (NativeLibrary.TryGetExport(hookLib, "ss14_set_mic_cb", out var setCbFn))
+                {
+                    delegate* unmanaged[Cdecl]<int> cb = &NativeEnsureMicPermission;
+                    ((delegate* unmanaged[Cdecl]<nint, void>)setCbFn)((nint)cb);
+                }
+            }
+            catch { }
+        }
+
+        private static bool EnsureMicrophonePermission()
+        {
+            var activity = Instance;
+            if (activity == null)
+                return false;
+
+            try
+            {
+                if (activity.CheckSelfPermission(global::Android.Manifest.Permission.RecordAudio) ==
+                    global::Android.Content.PM.Permission.Granted)
+                {
+                    return true;
+                }
+
+                var isUiThread = global::Android.OS.Looper.MainLooper?.IsCurrentThread == true;
+                System.Threading.Tasks.TaskCompletionSource<bool>? tcs;
+                lock (_micPermissionLock)
+                {
+                    if (_micPermissionTcs != null)
+                    {
+                        tcs = _micPermissionTcs;
+                    }
+                    else
+                    {
+                        if (_micRequestedThisSession)
+                            return false;
+
+                        _micRequestedThisSession = true;
+                        tcs = new System.Threading.Tasks.TaskCompletionSource<bool>(
+                            System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                        _micPermissionTcs = tcs;
+
+                        if (isUiThread)
+                        {
+                            try
+                            {
+                                activity.RequestPermissions(
+                                    new[] { global::Android.Manifest.Permission.RecordAudio },
+                                    RequestCodeRecordAudio);
+                            }
+                            catch
+                            {
+                                tcs.TrySetResult(false);
+                            }
+                        }
+                        else
+                        {
+                            activity.RunOnUiThread(() =>
+                            {
+                                try
+                                {
+                                    activity.RequestPermissions(
+                                        new[] { global::Android.Manifest.Permission.RecordAudio },
+                                        RequestCodeRecordAudio);
+                                }
+                                catch
+                                {
+                                    tcs.TrySetResult(false);
+                                }
+                            });
+                        }
+                    }
+                }
+
+                if (isUiThread)
+                    return false;
+
+                return tcs.Task.Wait(TimeSpan.FromSeconds(45)) && tcs.Task.Result;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                lock (_micPermissionLock)
+                {
+                    if (_micPermissionTcs?.Task.IsCompleted == true)
+                        _micPermissionTcs = null;
+                }
+            }
+        }
+
+        public override void OnRequestPermissionsResult(
+            int requestCode,
+            string[] permissions,
+            global::Android.Content.PM.Permission[] grantResults)
+        {
+            base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+            if (requestCode == RequestCodeRecordAudio)
+            {
+                var granted = grantResults.Length > 0 &&
+                              grantResults[0] == global::Android.Content.PM.Permission.Granted;
+                lock (_micPermissionLock)
+                {
+                    _micPermissionTcs?.TrySetResult(granted);
+                }
+            }
         }
 
         protected override void OnDestroy()
@@ -822,18 +1118,18 @@ namespace Content.Android
             catch {}
         }
 
+        private string? _appliedSurfaceResolution;
+
         // [SolomonNumb1] downscales render surface to 720p/900p/1080p, drastically improving framerates on L GPUs(telling this with my mali g57 mc2,lmao)
         private void ApplyDisplayResolution()
         {
             try
             {
-                if (MSurface?.Holder == null) return;
+                var holder = MSurface?.Holder;
+                if (holder == null) return;
+
                 var res = Intent?.GetStringExtra("display_resolution") ?? "native";
-                if (res == "native" || string.IsNullOrEmpty(res))
-                {
-                    MSurface.Holder.SetSizeFromLayout();
-                    return;
-                }
+                if (res == _appliedSurfaceResolution) return;
 
                 var metrics = Resources?.DisplayMetrics;
                 if (metrics == null) return;
@@ -855,12 +1151,14 @@ namespace Content.Android
                 {
                     int targetW = (int)Math.Round(targetH * aspect);
                     global::Android.Util.Log.Info("SS14Launch", $"[Resolution] Setting Surface size to {targetW}x{targetH} (native is {screenW}x{screenH})");
-                    MSurface.Holder.SetFixedSize(targetW, targetH);
+                    holder.SetFixedSize(targetW, targetH);
                 }
-                else
+                else if (_appliedSurfaceResolution != null && _appliedSurfaceResolution != "native")
                 {
-                    MSurface.Holder.SetSizeFromLayout();
+                    holder.SetSizeFromLayout();
                 }
+
+                _appliedSurfaceResolution = res;
             }
             catch (Exception ex)
             {
@@ -874,9 +1172,9 @@ namespace Content.Android
             get => base.RequestedOrientation;
             set
             {
-                // SDL runtime requests FULL_USER or PORTRAIT during window creation;
-                // unconditionally enforce SensorLandscape so orientation never flips.
-                base.RequestedOrientation = global::Android.Content.PM.ScreenOrientation.SensorLandscape;
+                // SDL can request a different orientation while it creates the window.
+                if (base.RequestedOrientation != global::Android.Content.PM.ScreenOrientation.SensorLandscape)
+                    base.RequestedOrientation = global::Android.Content.PM.ScreenOrientation.SensorLandscape;
             }
         }
 
@@ -932,42 +1230,115 @@ namespace Content.Android
                 "sodium",
                 "zstd",
                 "freetype6",
-                "openal"
+                "openal",
+                "openal_hook"
             };
         }
 
         private sealed class AndroidLogcatWriter : TextWriter
         {
+            private const long BootLogLimitBytes = 256 * 1024;
+            private const long MaxLogFileBytes = 4 * 1024 * 1024;
+            private const int MaxQueuedLines = 2048;
             private readonly object _lock = new();
             private readonly System.Text.StringBuilder _sb = new();
             private readonly string _tag;
             private readonly string? _filePath;
-            private StreamWriter? _writer;
+            private readonly string? _bootFilePath;
+            private readonly System.Collections.Concurrent.ConcurrentQueue<string> _queue = new();
+            private readonly System.Threading.AutoResetEvent _wake = new(false);
             private long _fileLength;
+            private long _bootLength;
 
             public AndroidLogcatWriter(string tag, string? filePath = null)
             {
                 _tag = tag;
                 _filePath = filePath;
-                InitWriter();
+                _bootFilePath = string.IsNullOrEmpty(filePath)
+                    ? null
+                    : Path.Combine(Path.GetDirectoryName(filePath) ?? "", "game.boot.log");
+                if (!string.IsNullOrEmpty(_filePath))
+                {
+                    var thread = new System.Threading.Thread(WorkerLoop)
+                    {
+                        IsBackground = true,
+                        Priority = System.Threading.ThreadPriority.BelowNormal,
+                        Name = "SS14-LogWriter"
+                    };
+                    thread.Start();
+                }
             }
 
-            private void InitWriter()
+            private void WorkerLoop()
             {
+                StreamWriter? writer = null;
+                StreamWriter? bootWriter = null;
+                try
+                {
+                    writer = new StreamWriter(File.Open(_filePath!, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), System.Text.Encoding.UTF8, 8192);
+                    if (!string.IsNullOrEmpty(_bootFilePath))
+                    {
+                        bootWriter = new StreamWriter(File.Open(_bootFilePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), System.Text.Encoding.UTF8, 8192);
+                    }
+
+                    while (true)
+                    {
+                        _wake.WaitOne(250);
+                        var wrote = false;
+                        while (_queue.TryDequeue(out var line))
+                        {
+                            wrote = true;
+                            if (bootWriter != null)
+                            {
+                                bootWriter.WriteLine(line);
+                                _bootLength += line.Length + 1;
+                                if (_bootLength >= BootLogLimitBytes)
+                                {
+                                    bootWriter.Flush();
+                                    bootWriter.Dispose();
+                                    bootWriter = null;
+                                }
+                            }
+
+                            writer.WriteLine(line);
+                            _fileLength += line.Length + 1;
+                            if (_fileLength > MaxLogFileBytes)
+                            {
+                                writer.Flush();
+                                writer.Dispose();
+                                File.Move(_filePath!, _filePath + ".prev", true);
+                                writer = new StreamWriter(File.Open(_filePath!, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), System.Text.Encoding.UTF8, 8192);
+                                _fileLength = 0;
+                            }
+                        }
+
+                        if (wrote)
+                        {
+                            bootWriter?.Flush();
+                            writer.Flush();
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    try { bootWriter?.Dispose(); } catch { }
+                    try { writer?.Dispose(); } catch { }
+                }
+            }
+
+            private void EmitLine(string line)
+            {
+                global::Android.Util.Log.Info(_tag, line);
+                JoinTestTrace.RecordConsoleLine(line);
                 if (string.IsNullOrEmpty(_filePath))
                     return;
 
-                try
+                if (_queue.Count < MaxQueuedLines)
                 {
-                    var fi = new FileInfo(_filePath);
-                    if (fi.Exists && fi.Length > 2 * 1024 * 1024)
-                    {
-                        fi.Delete();
-                    }
-                    _writer = new StreamWriter(File.Open(_filePath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
-                    _fileLength = 0;
+                    _queue.Enqueue(line);
+                    _wake.Set();
                 }
-                catch { }
             }
 
             public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
@@ -980,21 +1351,7 @@ namespace Content.Android
                     {
                         var line = _sb.ToString();
                         _sb.Clear();
-                        global::Android.Util.Log.Info(_tag, line);
-                        if (_writer != null)
-                        {
-                            try
-                            {
-                                _writer.WriteLine(line);
-                                _fileLength += line.Length + 1;
-                                if (_fileLength > 2 * 1024 * 1024)
-                                {
-                                    _writer.Dispose();
-                                    InitWriter();
-                                }
-                            }
-                            catch { }
-                        }
+                        EmitLine(line);
                     }
                     else if (value != '\r')
                     {
@@ -1017,21 +1374,7 @@ namespace Content.Android
                         {
                             var line = _sb.ToString();
                             _sb.Clear();
-                            global::Android.Util.Log.Info(_tag, line);
-                            if (_writer != null)
-                            {
-                                try
-                                {
-                                    _writer.WriteLine(line);
-                                    _fileLength += line.Length + 1;
-                                    if (_fileLength > 2 * 1024 * 1024)
-                                    {
-                                        _writer.Dispose();
-                                        InitWriter();
-                                    }
-                                }
-                                catch { }
-                            }
+                            EmitLine(line);
                         }
                         else if (c != '\r')
                         {
@@ -1045,6 +1388,7 @@ namespace Content.Android
 
         protected override void Main()
         {
+            JoinTestTrace.Start();
             try
             {
                 var filesDir = "/data/data/io.spacestation14.android/files";
@@ -1060,31 +1404,36 @@ namespace Content.Android
                     global::Android.Util.Log.Error("SS14_LOG", $"Failed to redirect console: {ex}");
                 }
 
-                var (robustShared, robustClient) = LoadEngineAssemblies(filesDir, LaunchEngineVersion);
+                var (robustShared, robustClient, resourceDir) = LoadEngineAssemblies(filesDir, LaunchEngineVersion, LaunchBuildCVars.GetValueOrDefault("fork_id"), LaunchForceFallbackEngine);
+                using var reflectionContext = AssemblyLoadContext.EnterContextualReflection(robustClient);
                 if (robustShared == null) throw new Exception("robustShared assembly is null");
                 if (robustClient == null) throw new Exception("robustClient assembly is null");
 
-                var programSharedType = robustShared.GetType("Robust.Shared.ProgramShared");
-                if (programSharedType == null)
-                {
-                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                    {
-                        var t = asm.GetType("Robust.Shared.ProgramShared");
-                        if (t != null)
-                        {
-                            programSharedType = t;
-                            break;
-                        }
-                    }
-                }
-                if (programSharedType == null) throw new Exception("Robust.Shared.ProgramShared type is null");
+                var programSharedType = robustShared.GetType("Robust.Shared.ProgramShared", throwOnError: true)!;
                 var pathOffsetField = programSharedType.GetField("PathOffset", BindingFlags.Public | BindingFlags.Static);
-                if (pathOffsetField == null) throw new Exception("PathOffset field is null");
+                if (pathOffsetField == null)
+                    throw new MissingFieldException(programSharedType.FullName, "PathOffset");
+
                 pathOffsetField.SetValue(null, filesDir + "/");
+                if (resourceDir != filesDir)
+                {
+                    var resourcesPathField = programSharedType.GetField("AndroidEngineResourcesPath", BindingFlags.Public | BindingFlags.Static)
+                        ?? throw new MissingFieldException(programSharedType.FullName, "AndroidEngineResourcesPath");
+                    resourcesPathField.SetValue(null, resourceDir);
+                }
 
                 var mountZip = LaunchMountZip;
                 var connectAddr = LaunchConnectAddress;
                 var ss14Addr = LaunchSs14Address;
+                var rawServerKey = !string.IsNullOrWhiteSpace(ss14Addr) ? ss14Addr : connectAddr;
+                if (!string.IsNullOrWhiteSpace(rawServerKey))
+                {
+                    AppDomain.CurrentDomain.SetData("SS14_SERVER_KEY", rawServerKey.Trim().TrimEnd('/').ToLowerInvariant());
+                }
+                if (!string.IsNullOrWhiteSpace(LaunchServerMobileLayout))
+                {
+                    AppDomain.CurrentDomain.SetData("SS14_SERVER_MOBILE_LAYOUT", LaunchServerMobileLayout);
+                }
                 var username = LaunchUsername;
                 var token = LaunchToken;
                 var userId = LaunchUserId;
@@ -1124,15 +1473,18 @@ namespace Content.Android
 
                 var hasZip = !string.IsNullOrEmpty(mountZip) && File.Exists(mountZip);
 
+                var parallelCount = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
                 var args = new List<string>
                 {
-                    "--cvar", "thread.parallel_count=2",
+                    "--cvar", "display.windowing_api=sdl3",
+                    "--cvar", $"thread.parallel_count={parallelCount}",
                     "--cvar", "light.blur=false",
                     "--cvar", "light.soft_shadows=false",
                     "--cvar", "light.ambient_occlusion=false",
-                    "--cvar", "light.resolution_scale=0.25",
-                    "--cvar", "light.max_shadowcasting_lights=8",
-                    "--cvar", "parallax.enabled=false",
+                    "--cvar", "light.wall_bleed=true",
+                    "--cvar", "light.resolution_scale=0.5",
+                    "--cvar", "light.max_shadowcasting_lights=16",
+                    "--cvar", "parallax.enabled=true",
                     "--cvar", "viewport.scale_render=false",
                     "--cvar", "display.vsync=false",
                     "--cvar", "display.max_fps=60",
@@ -1149,6 +1501,21 @@ namespace Content.Android
                     "--cvar", "log.level=Info",
 #endif
                 };
+
+                if (resourceDir != filesDir)
+                {
+                    // Large server sprite atlases can exhaust native memory before prototypes finish loading.
+                    args.Add("--cvar");
+                    args.Add("res.texturepreloadingenabled=false");
+                }
+
+                if (IsConstrainedMemoryDevice())
+                {
+                    args.Add("--cvar");
+                    args.Add("res.rsipreloadingenabled=false");
+                    args.Add("--cvar");
+                    args.Add("res.spritepreloadingenabled=false");
+                }
 
                 if (!string.IsNullOrEmpty(connectAddr))
                 {
@@ -1185,11 +1552,11 @@ namespace Content.Android
                 var startMethod = gcType.GetMethod("Start", BindingFlags.Public | BindingFlags.Static);
                 if (startMethod == null) throw new Exception("Start method on GameController is null");
 
+                var contentStart = !hasZip;
                 var optsType = robustClient.GetType("Robust.Client.GameControllerOptions");
                 var options = Activator.CreateInstance(optsType!);
                 optsType?.GetProperty("Sandboxing")?.SetValue(options, false);
-
-                var contentStart = !hasZip;
+                optsType?.GetProperty("LoadContentResources")?.SetValue(options, contentStart);
                 global::Android.Util.Log.Info("SS14Launch", $"[Main] Starting GameController: contentStart={contentStart}, hasZip={hasZip}, mountZip={mountZip}, connectAddr={connectAddr}, user={username}");
 
                 startMethod.Invoke(null, new object?[] { args.ToArray(), options, contentStart, null });
@@ -1197,6 +1564,7 @@ namespace Content.Android
 
             catch (Exception ex)
             {
+                JoinTestTrace.Record("client_crash");
                 LogCrash("Main", ex);
                 throw;
             }

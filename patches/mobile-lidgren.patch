@@ -1,0 +1,78 @@
+diff --git a/Lidgren.Network/NetPeer.Internal.cs b/Lidgren.Network/NetPeer.Internal.cs
+index 341cca4..f30bd91 100644
+--- a/Lidgren.Network/NetPeer.Internal.cs
++++ b/Lidgren.Network/NetPeer.Internal.cs
+@@ -427,8 +427,31 @@ private void Heartbeat()
+ 			if (m_socket == null)
+ 				return;
+ 
++#if NET6_0_OR_GREATER
++			if (OperatingSystem.IsAndroid())
++			{
++				int available = 0;
++				try
++				{
++					available = m_socket.Available;
++				}
++				catch { }
++
++				if (available <= 0)
++				{
++					Thread.Sleep(1);
++					return;
++				}
++			}
++			else
++			{
++				if (!m_socket.Poll(1000, SelectMode.SelectRead))
++					return;
++			}
++#else
+ 			if (!m_socket.Poll(1000, SelectMode.SelectRead)) // wait up to 1 ms for data to arrive
+ 				return;
++#endif
+ 
+ 			//if (m_socket == null || m_socket.Available < 1)
+ 			//	return;
+@@ -518,6 +541,18 @@ private int ReceiveSocketData(double now)
+ 			}
+ 
+ 			m_connectionLookup.TryGetValue(senderRemote, out NetConnection? sender);
++			if (sender == null)
++			{
++				var senderEp = (IPEndPoint)senderRemote;
++				if (senderEp.Address.IsIPv4MappedToIPv6)
++				{
++					m_connectionLookup.TryGetValue((NetSocketAddress)new IPEndPoint(senderEp.Address.MapToIPv4(), senderEp.Port), out sender);
++				}
++				else if (senderEp.AddressFamily == AddressFamily.InterNetwork)
++				{
++					m_connectionLookup.TryGetValue((NetSocketAddress)new IPEndPoint(senderEp.Address.MapToIPv6(), senderEp.Port), out sender);
++				}
++			}
+ 
+ 			//
+ 			// parse packet into messages
+@@ -714,6 +749,22 @@ private void ReceivedUnconnectedLibraryMessage(double now, NetEndPoint senderEnd
+ 				return;
+ 			}
+ 
++			NetEndPoint? altEndPoint = null;
++			if (senderEndPoint.Address.IsIPv4MappedToIPv6)
++			{
++				altEndPoint = new NetEndPoint(senderEndPoint.Address.MapToIPv4(), senderEndPoint.Port);
++			}
++			else if (senderEndPoint.AddressFamily == AddressFamily.InterNetwork)
++			{
++				altEndPoint = new NetEndPoint(senderEndPoint.Address.MapToIPv6(), senderEndPoint.Port);
++			}
++
++			if (altEndPoint != null && m_handshakes.TryGetValue(altEndPoint, out shake))
++			{
++				shake.ReceivedHandshake(now, tp, ptr, payloadByteLength);
++				return;
++			}
++
+ 			//
+ 			// Library message from a completely unknown sender; lets just accept Connect
+ 			//

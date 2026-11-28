@@ -81,6 +81,12 @@ cmake --build build-al -j"$NPROC"
 AL_LIB=$(find build-al -name "libopenal.so" | head -n 1)
 cp "$AL_LIB" "$TARGET_DIR/libopenal.so"
 
+# 3b. Build OpenAL microphone permission hook
+echo "=== Building libopenal_hook.so ==="
+HOOK_CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang"
+"$HOOK_CC" -shared -fPIC -O2 -Wl,-soname,libopenal_hook.so -Wl,--no-as-needed -Wl,-z,max-page-size=16384 \
+    "$(pwd)/../Content.Android/Native/openal_hook.c" "$TARGET_DIR/libopenal.so" -ldl -o "$TARGET_DIR/libopenal_hook.so"
+
 # 4. Build Zstd (official v1.5.7)
 echo "=== Building Zstd ==="
 git clone --depth 1 --branch v1.5.7 https://github.com/facebook/zstd.git zstd

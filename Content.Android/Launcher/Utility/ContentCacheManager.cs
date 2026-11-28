@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Android.Content;
+using Content.Android.Launcher.Services;
 using Content.Android.Launcher.Storage;
 
 namespace Content.Android.Launcher.Utility;
@@ -17,34 +18,30 @@ public static class ContentCacheManager
         return dir;
     }
 
-    public static string GetEngineCacheDir()
+    public static string GetEngineCacheDir(Context context)
     {
-        var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(localApp, "Space Station 14", "cache", "builds");
+        var dir = Path.Combine(context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "engine_cache");
+        Directory.CreateDirectory(dir);
+        return dir;
     }
 
     public static long GetTotalCacheSizeBytes(Context context)
     {
         long total = 0;
-        try
+        var baseDir = context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory;
+        foreach (var folder in new[] { "content_cache", "engine_cache", "engines" })
         {
-            var contentDir = GetContentCacheDir(context);
-            if (Directory.Exists(contentDir))
+            try
             {
-                total += Directory.EnumerateFiles(contentDir).Sum(f => new FileInfo(f).Length);
+                var path = Path.Combine(baseDir, folder);
+                if (Directory.Exists(path))
+                {
+                    total += Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+                        .Sum(f => new FileInfo(f).Length);
+                }
             }
+            catch { }
         }
-        catch { }
-
-        try
-        {
-            var engineDir = GetEngineCacheDir();
-            if (Directory.Exists(engineDir))
-            {
-                total += Directory.EnumerateFiles(engineDir).Sum(f => new FileInfo(f).Length);
-            }
-        }
-        catch { }
 
         return total;
     }
@@ -56,17 +53,20 @@ public static class ContentCacheManager
         return $"{mb:F1} MB";
     }
 
-    // [SolomonNumb1] deletes previous server zip when a new content build is downloaded
-    public static void PurgeOldBuildForServer(Context context, LauncherStorage storage, string serverAddress, string newZipPath)
+    public static string? FindDeltaBase(LauncherStorage storage, string serverAddress, string connectAddress, string cacheDir)
+    {
+        return storage.GetServerBuildCandidates(serverAddress, connectAddress)
+            .FirstOrDefault(name => IsZipFileName(name) && File.Exists(Path.Combine(cacheDir, name)));
+    }
+
+    public static void PurgeOldBuildForServer(Context context, LauncherStorage storage, string serverAddress, string connectAddress, string newZipPath)
     {
         try
         {
-            var oldZipName = storage.GetServerBuildZip(serverAddress);
-            var newZipName = Path.GetFileName(newZipPath);
-
-            if (!string.IsNullOrEmpty(oldZipName) && !string.Equals(oldZipName, newZipName, StringComparison.OrdinalIgnoreCase))
+            var obsolete = storage.SetServerBuildZip(serverAddress, connectAddress, Path.GetFileName(newZipPath));
+            var contentDir = GetContentCacheDir(context);
+            foreach (var oldZipName in obsolete.Where(IsZipFileName))
             {
-                var contentDir = GetContentCacheDir(context);
                 var oldZipPath = Path.Combine(contentDir, oldZipName);
                 if (File.Exists(oldZipPath))
                 {
@@ -74,8 +74,6 @@ public static class ContentCacheManager
                     global::Android.Util.Log.Info(Tag, $"Deleted old server build zip: {oldZipPath}");
                 }
             }
-
-            storage.SetServerBuildZip(serverAddress, newZipName);
         }
         catch (Exception ex)
         {
@@ -83,33 +81,51 @@ public static class ContentCacheManager
         }
     }
 
+    private static bool IsPartialZipName(string name) =>
+        name.EndsWith(".partial.zip", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsZipFileName(string name) =>
+        !string.IsNullOrEmpty(name) && Path.GetFileName(name) == name && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsPartialZipName(name);
+
+    private static void DeleteExpiredTempFiles(string dir, string pattern, DateTime cutoffUtc)
+    {
+        if (!Directory.Exists(dir)) return;
+
+        foreach (var tmp in Directory.EnumerateFiles(dir, pattern))
+        {
+            try
+            {
+                if (File.GetLastWriteTimeUtc(tmp) < cutoffUtc)
+                    File.Delete(tmp);
+            }
+            catch { }
+        }
+    }
+
     // [SolomonNumb1] removes abandoned .tmp files and prunes builds older than retention threshold
-    public static void PruneStaleCache(Context context, LauncherStorage storage, int maxBuildsToKeep = 2, int maxDaysOld = 3)
+    public static void PruneStaleCache(Context context, LauncherStorage storage, int maxBuildsToKeep = 5, int maxDaysOld = 14)
     {
         try
         {
             var contentDir = GetContentCacheDir(context);
             if (!Directory.Exists(contentDir)) return;
 
-            // 1. Delete all leftover temporary files
-            foreach (var tmp in Directory.EnumerateFiles(contentDir, "*.tmp"))
+            var tmpCutoff = DateTime.UtcNow - TimeSpan.FromMinutes(30);
+            var partialCutoff = DateTime.UtcNow - TimeSpan.FromHours(24);
+            if (!ContentDownloadService.IsDownloading)
             {
-                try { File.Delete(tmp); } catch { }
+                DeleteExpiredTempFiles(contentDir, "*.tmp", tmpCutoff);
+                DeleteExpiredTempFiles(contentDir, ".tmp_*.zip", tmpCutoff);
+                DeleteExpiredTempFiles(contentDir, "*.partial.zip", partialCutoff);
             }
 
-            var engineDir = GetEngineCacheDir();
-            if (Directory.Exists(engineDir))
-            {
-                foreach (var tmp in Directory.EnumerateFiles(engineDir, "*.tmp"))
-                {
-                    try { File.Delete(tmp); } catch { }
-                }
-            }
+            DeleteExpiredTempFiles(GetEngineCacheDir(context), "*.tmp", tmpCutoff);
 
             // 2. Clean up old builds in content_cache
             var cutoff = DateTime.UtcNow - TimeSpan.FromDays(maxDaysOld);
             var zipFiles = Directory.EnumerateFiles(contentDir, "*.zip")
                 .Select(f => new FileInfo(f))
+                .Where(f => !IsPartialZipName(f.Name))
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .ToList();
 
@@ -155,10 +171,13 @@ public static class ContentCacheManager
                 }
             }
 
-            var engineDir = GetEngineCacheDir();
-            if (Directory.Exists(engineDir))
+            var baseDir = context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory;
+            foreach (var folder in new[] { "engine_cache", "engines" })
             {
-                foreach (var file in Directory.EnumerateFiles(engineDir))
+                var dir = Path.Combine(baseDir, folder);
+                if (!Directory.Exists(dir)) continue;
+
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     try
                     {
@@ -168,6 +187,8 @@ public static class ContentCacheManager
                     }
                     catch { }
                 }
+
+                try { Directory.Delete(dir, recursive: true); } catch { }
             }
 
             storage.ClearServerBuildCache();
