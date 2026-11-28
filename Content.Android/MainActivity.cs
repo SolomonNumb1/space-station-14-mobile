@@ -509,6 +509,7 @@ namespace Content.Android
         public static bool LaunchForceFallbackEngine;
         public static string? LaunchServerMobileLayout;
         public static readonly System.Collections.Generic.Dictionary<string, string> LaunchBuildCVars = new();
+        public static readonly System.Collections.Generic.Dictionary<string, string> LaunchCVars = new();
 
         private static readonly string[] EngineResourceNames = typeof(MainActivity).Assembly.GetManifestResourceNames();
 
@@ -859,6 +860,7 @@ namespace Content.Android
                 LaunchServerMobileLayout = Intent?.GetStringExtra("server_mobile_layout") ?? LaunchServerMobileLayout;
 
                 LaunchBuildCVars.Clear();
+                LaunchCVars.Clear();
                 if (Intent?.Extras != null)
                 {
                     var extras = Intent.Extras;
@@ -873,6 +875,13 @@ namespace Content.Android
                                 var val = extras.GetString(key);
                                 if (!string.IsNullOrEmpty(val))
                                     LaunchBuildCVars[cvarName] = val;
+                            }
+                            else if (key != null && key.StartsWith("cvar_raw_"))
+                            {
+                                var cvarName = key.Substring("cvar_raw_".Length);
+                                var val = extras.GetString(key);
+                                if (val != null)
+                                    LaunchCVars[cvarName] = val;
                             }
                         }
                     }
@@ -1545,6 +1554,13 @@ namespace Content.Android
                         args.Add($"build.{cvarName}={val}");
                         global::Android.Util.Log.Info("SS14Launch", $"[Main] Build CVar: build.{cvarName}={val}");
                     }
+                }
+
+                foreach (var (cvarName, val) in LaunchCVars)
+                {
+                    args.Add("--cvar");
+                    args.Add($"{cvarName}={val}");
+                    global::Android.Util.Log.Info("SS14Launch", $"[Main] CVar: {cvarName}={val}");
                 }
 
                 var gcType = robustClient.GetType("Robust.Client.GameController");
