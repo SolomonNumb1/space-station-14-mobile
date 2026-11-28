@@ -12,10 +12,22 @@ namespace Content.Android.Launcher.Api;
 
 public sealed class AuthClient
 {
-    private static readonly HttpClient Http = new()
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
     {
-        Timeout = TimeSpan.FromSeconds(12)
-    };
+        var handler = new global::Xamarin.Android.Net.AndroidMessageHandler
+        {
+            AllowAutoRedirect = true,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        };
+        var client = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(12)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.0");
+        return client;
+    }
 
     private static readonly string[] AuthBases =
     {

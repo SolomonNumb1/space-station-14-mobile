@@ -45,6 +45,25 @@ public static class MobileControlsLayoutCodec
 {
     private static readonly string[] ProtectedIds = ["edit", "hide", "esc", "keyb"];
 
+    public const float DefaultControlsScale = 2.0f;
+
+    public static void EnsureScaleMigrated(ISharedPreferences? prefs)
+    {
+        if (prefs == null || prefs.GetBoolean("mobile_scale_migrated_v2", false))
+            return;
+        var ed = prefs.Edit();
+        if (ed == null)
+            return;
+        if (prefs.Contains("mobile_scale"))
+        {
+            var cur = prefs.GetFloat("mobile_scale", DefaultControlsScale);
+            if (cur <= 1.25f)
+                ed.PutFloat("mobile_scale", DefaultControlsScale);
+        }
+        ed.PutBoolean("mobile_scale_migrated_v2", true);
+        ed.Apply();
+    }
+
     public static Vector2 EstimateGameViewport(Context ctx, string? filesDir, string resolution, float guiScale)
     {
         var effectiveUiScale = guiScale > 0.1f ? guiScale : 1.0f;
@@ -77,10 +96,10 @@ public static class MobileControlsLayoutCodec
         }
 
         var dm = ctx.Resources?.DisplayMetrics;
-        var screenW = dm != null ? Math.Max(dm.WidthPixels, dm.HeightPixels) : 1920;
+        var screenW = dm != null ? Math.Max(dm.WidthPixels, dm.HeightPixels) : 2400;
         var screenH = dm != null ? Math.Min(dm.WidthPixels, dm.HeightPixels) : 1080;
         if (screenH <= 0) screenH = 1080;
-        if (screenW <= 0) screenW = 1920;
+        if (screenW <= 0) screenW = 2400;
         var aspect = (float)screenW / screenH;
 
         int targetH = resolution switch
@@ -92,16 +111,13 @@ public static class MobileControlsLayoutCodec
         };
         var targetW = targetH * aspect;
 
-        // Typical SDL pixel ratio on Android matches density only when window scale is used; logical UI scales cleanly around ~900-1400px wide.
-        var logicalW = targetW / effectiveUiScale;
-        var logicalH = targetH / effectiveUiScale;
-        if (logicalW < 640f)
-        {
-            var boost = 640f / logicalW;
-            logicalW *= boost;
-            logicalH *= boost;
-        }
-        return new Vector2(logicalW, logicalH);
+        // Match RobustToolbox AutoScale (ResAutoScaleLower ~1080x720, Upper 1920x1080, Min 0.5)
+        var autoRatioX = Math.Clamp((targetW - 1080f) / (1920f - 1080f) * effectiveUiScale, 0.5f, effectiveUiScale);
+        var autoRatioY = Math.Clamp((targetH - 720f) / (1080f - 720f) * effectiveUiScale, 0.5f, effectiveUiScale);
+        var actualUiScale = MathF.Min(autoRatioX, autoRatioY);
+        if (actualUiScale < 0.25f) actualUiScale = 0.25f;
+
+        return new Vector2(targetW / actualUiScale, targetH / actualUiScale);
     }
 
     public static List<MobileButtonConfig> CreateDefaultButtons(Vector2 viewport, float scale)
@@ -169,7 +185,8 @@ public static class MobileControlsLayoutCodec
 
     public static MobileLayoutState LoadState(ISharedPreferences? prefs, Context ctx, string? filesDir)
     {
-        var scale = Math.Clamp(prefs?.GetFloat("mobile_scale", 1.0f) ?? 1.0f, 0.6f, 2.5f);
+        EnsureScaleMigrated(prefs);
+        var scale = Math.Clamp(prefs?.GetFloat("mobile_scale", DefaultControlsScale) ?? DefaultControlsScale, 0.8f, 2.8f);
         var opacity = Math.Clamp(prefs?.GetFloat("mobile_opacity", 0.85f) ?? 0.85f, 0.2f, 1.0f);
         var stickScale = Math.Clamp(prefs?.GetFloat("mobile_stick_scale", 1.0f) ?? 1.0f, 0.5f, 2.0f);
         var guiScale = Math.Clamp(prefs?.GetFloat("gui_scale", 1.0f) ?? 1.0f, 0.5f, 2.0f);
@@ -523,10 +540,11 @@ public sealed class HudPreviewCanvas : View
         }
 
         // In-game safe zone silhouettes (top toolbar, chat, status HUD, bottom hotbar)
-        DrawSafeZone(canvas, stage, s, 6f, 6f, 220f, 38f, "TOP MENU");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 240f, 6f, 234f, 110f, "CHAT");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 52f, 150f, 46f, 220f, "HUD");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X * 0.28f, _state.ViewportSize.Y - 46f, _state.ViewportSize.X * 0.44f, 40f, "HOTBAR");
+        var uiZone = Math.Max(1f, _state.ViewportSize.Y / 1080f);
+        DrawSafeZone(canvas, stage, s, 8f * uiZone, 8f * uiZone, 420f * uiZone, 52f * uiZone, "TOP MENU");
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 420f * uiZone, 8f * uiZone, 410f * uiZone, 180f * uiZone, "CHAT");
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 75f * uiZone, 240f * uiZone, 68f * uiZone, 360f * uiZone, "HUD");
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X * 0.25f, _state.ViewportSize.Y - 76f * uiZone, _state.ViewportSize.X * 0.50f, 68f * uiZone, "HOTBAR");
 
         // Top center utility preview (ESC EDIT HIDE KEYB)
         var topW = 44f * _state.ControlsScale;
@@ -548,8 +566,8 @@ public sealed class HudPreviewCanvas : View
             _paint.SetStyle(Paint.Style.Stroke);
             _paint.Color = Color.Argb(140, 170, 175, 195);
             canvas.DrawRoundRect(r, r.Height() / 2f, r.Height() / 2f, _paint);
-            _textPaint.Color = Color.Argb(180, 230, 230, 235);
-            _textPaint.TextSize = Math.Max(14f, r.Height() * 0.42f);
+            _textPaint.Color = Color.Argb(200, 235, 235, 240);
+            _textPaint.TextSize = Math.Clamp(Math.Min(r.Height() * 0.45f, r.Width() * 0.25f), 7f, 14f);
             _textPaint.TextAlign = Paint.Align.Center;
             canvas.DrawText(utils[i], r.CenterX(), r.CenterY() + _textPaint.TextSize * 0.35f, _textPaint);
             ux += widths[i] + gap;
@@ -604,7 +622,7 @@ public sealed class HudPreviewCanvas : View
             }
 
             _textPaint.Color = Color.Argb(alphaByte, 245, 245, 250);
-            _textPaint.TextSize = Math.Max(13f, Math.Min(br * 0.52f, br * 1.4f / Math.Max(2, b.Label.Length)));
+            _textPaint.TextSize = Math.Clamp(Math.Min(br * 0.50f, br * 1.38f / Math.Max(2, b.Label.Length)), 7.5f, 15f);
             _textPaint.TextAlign = Paint.Align.Center;
             _textPaint.FakeBoldText = true;
             canvas.DrawText(b.Label, cx, cy + _textPaint.TextSize * 0.35f, _textPaint);

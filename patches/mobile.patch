@@ -5665,7 +5665,7 @@ index 18703ca0c..43496a381 100644
  
  /// <summary>
 diff --git a/Robust.Shared/CVars.cs b/Robust.Shared/CVars.cs
-index d46059412..af5632ed1 100644
+index d46059412..d131a3b7c 100644
 --- a/Robust.Shared/CVars.cs
 +++ b/Robust.Shared/CVars.cs
 @@ -992,38 +992,44 @@ namespace Robust.Shared
@@ -5748,7 +5748,7 @@ index d46059412..af5632ed1 100644
 +        /// Scale multiplier for on-screen touch controls.
 +        /// </summary>
 +        public static readonly CVarDef<float> MobileControlsScale =
-+            CVarDef.Create("mobile.controls_scale", 1.15f, CVar.CLIENTONLY | CVar.ARCHIVE);
++            CVarDef.Create("mobile.controls_scale", 2.0f, CVar.CLIENTONLY | CVar.ARCHIVE);
 +
 +        /// <summary>
 +        /// Persistent custom layout positions for on-screen touch controls.

@@ -85,6 +85,9 @@ public sealed class LauncherActivity : Activity
     private readonly Dictionary<string, ServerInfo> _serverInfoCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _loadingServerInfo = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (LinearLayout Container, TextView Chevron, ServerListEntry Server)> _renderedServerRows = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _hubRetryCts;
+    private string _hubStatusSuffix = string.Empty;
+    private bool _isDestroyed;
 
     private bool _filtersVisible;
     private string _filterLanguage = "all";
@@ -113,6 +116,13 @@ public sealed class LauncherActivity : Activity
 
         ApplyImmersiveMode();
         BuildOfficialUi();
+        var cachedServers = LoadCachedHubServers();
+        if (cachedServers.Count > 0)
+        {
+            _servers = cachedServers;
+            _hubStatusSuffix = " (cached — refreshing...)";
+            RenderServerList();
+        }
         _ = RefreshHubServersAsync();
 
         if (!_storage.Data.DisclaimerAccepted)
@@ -155,6 +165,10 @@ public sealed class LauncherActivity : Activity
 
     protected override void OnDestroy()
     {
+        _isDestroyed = true;
+        _hubRetryCts?.Cancel();
+        _hubRetryCts?.Dispose();
+        _hubRetryCts = null;
         base.OnDestroy();
         ContentDownloadService.ProgressChanged -= OnServiceProgressChanged;
         ContentDownloadService.DownloadCompleted -= OnServiceDownloadCompleted;
@@ -569,23 +583,136 @@ public sealed class LauncherActivity : Activity
         }
     }
 
-    private async Task RefreshHubServersAsync()
+    private string GetHubCachePath() =>
+        Path.Combine(FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "ss14_hub_cache.json");
+
+    private List<ServerListEntry> LoadCachedHubServers()
     {
-        _statusCountText.Text = "Querying Space Station 14 servers...";
         try
         {
-            var list = await _hubClient.FetchAllServersAsync(_storage.Data.HubUrls);
+            var path = GetHubCachePath();
+            if (!File.Exists(path)) return new List<ServerListEntry>();
+            var json = File.ReadAllText(path);
+            return System.Text.Json.JsonSerializer.Deserialize<List<ServerListEntry>>(json) ?? new List<ServerListEntry>();
+        }
+        catch
+        {
+            return new List<ServerListEntry>();
+        }
+    }
+
+    private void SaveCachedHubServers(List<ServerListEntry> servers)
+    {
+        try
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(servers);
+            File.WriteAllText(GetHubCachePath(), json);
+        }
+        catch
+        {
+        }
+    }
+
+    private void ScheduleHubAutoRetry(int nextAttempt)
+    {
+        if (_isDestroyed || nextAttempt > 3) return;
+        _hubRetryCts?.Cancel();
+        _hubRetryCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _hubRetryCts = cts;
+        var delaySec = nextAttempt * 3;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(delaySec), cts.Token).ConfigureAwait(false);
+                if (!cts.IsCancellationRequested && !_isDestroyed)
+                {
+                    await RefreshHubServersAsync(nextAttempt).ConfigureAwait(false);
+                }
+            }
+            catch (System.OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    private Task RefreshHubServersAsync() => RefreshHubServersAsync(0);
+
+    private async Task RefreshHubServersAsync(int autoRetryAttempt)
+    {
+        if (_isDestroyed) return;
+        _hubRetryCts?.Cancel();
+        RunOnUiThread(() =>
+        {
+            if (_servers.Count == 0)
+                _statusCountText.Text = "Querying Space Station 14 servers...";
+            else
+                _hubStatusSuffix = autoRetryAttempt > 0 ? $" (cached — retrying #{autoRetryAttempt}...)" : " (cached — refreshing...)";
+        });
+        try
+        {
+            var res = await _hubClient.FetchAllServersWithStatusAsync(_storage.Data.HubUrls);
+            if (_isDestroyed) return;
             RunOnUiThread(() =>
             {
-                _servers = list;
-                if (_activeTab == Tab.DirectConnect)
+                if (_isDestroyed) return;
+                if (res.AnyHubSucceeded)
                 {
-                    var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
-                    _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total";
+                    _servers = res.Servers;
+                    _hubStatusSuffix = string.Empty;
+                    var snapshot = new List<ServerListEntry>(_servers);
+                    _ = Task.Run(() => SaveCachedHubServers(snapshot));
+                    if (_activeTab == Tab.DirectConnect)
+                    {
+                        var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
+                        _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total";
+                    }
+                    else
+                    {
+                        RenderServerList();
+                    }
+                    return;
+                }
+
+                if (_servers.Count == 0)
+                {
+                    var cached = LoadCachedHubServers();
+                    if (cached.Count > 0) _servers = cached;
+                }
+
+                var nextAttempt = autoRetryAttempt + 1;
+                if (nextAttempt <= 3)
+                {
+                    _hubStatusSuffix = _servers.Count > 0
+                        ? $" (hub unreachable — cached, retry in {nextAttempt * 3}s)"
+                        : "";
+                    ScheduleHubAutoRetry(nextAttempt);
                 }
                 else
                 {
-                    RenderServerList();
+                    _hubStatusSuffix = _servers.Count > 0
+                        ? " (hub unreachable — cached, tap ↻)"
+                        : "";
+                }
+
+                if (_servers.Count > 0)
+                {
+                    if (_activeTab == Tab.DirectConnect)
+                    {
+                        var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
+                        _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total{_hubStatusSuffix}";
+                    }
+                    else
+                    {
+                        RenderServerList();
+                    }
+                }
+                else
+                {
+                    _statusCountText.Text = nextAttempt <= 3
+                        ? $"Hub unreachable — retrying in {nextAttempt * 3}s..."
+                        : "Hub unreachable — tap ↻ to retry or use Direct Connect";
                 }
             });
         }
@@ -593,6 +720,7 @@ public sealed class LauncherActivity : Activity
         {
             RunOnUiThread(() =>
             {
+                if (_isDestroyed) return;
                 _statusCountText.Text = $"Failed to load hub servers: {ex.Message}";
             });
         }
@@ -673,7 +801,7 @@ public sealed class LauncherActivity : Activity
 
         var sorted = items.OrderByDescending(s => s.StatusData?.Players ?? 0).ToList();
         var totalPlayers = sorted.Sum(s => s.StatusData?.Players ?? 0);
-        _statusCountText.Text = $"{sorted.Count} servers online, {totalPlayers} players total";
+        _statusCountText.Text = $"{sorted.Count} servers online, {totalPlayers} players total{_hubStatusSuffix}";
 
         if (_filterBtn != null)
         {
@@ -1621,12 +1749,13 @@ public sealed class LauncherActivity : Activity
             this,
             "Controls Scale",
             "Overall size of on-screen action buttons",
-            0.6f, 1.8f, 0.05f,
+            0.8f, 2.8f, 0.05f,
             state.ControlsScale,
             v => $"{MathF.Round(v * 100)}%",
             val =>
             {
                 state.ControlsScale = val;
+                state.StickDiameter = 75f * val * state.StickScale * 2f + 20f;
                 prefs?.Edit()?.PutFloat("mobile_scale", val)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
                 MainActivity.LaunchCVars["mobile.controls_scale"] = val.ToString("F2", CultureInfo.InvariantCulture);
                 previewCanvas.Invalidate();
@@ -1897,7 +2026,7 @@ public sealed class LauncherActivity : Activity
         {
             var sel = state.Buttons.Find(b => b.Id == previewCanvas.SelectedId && !b.IsDeleted);
             if (sel == null) return;
-            sel.Size = Math.Clamp(sel.Size + delta, 32f, 96f);
+            sel.Size = Math.Clamp(sel.Size + delta, 40f, 180f);
             sel.HasCustomSize = true;
             SaveControlsStateToPrefs(prefs, state);
             PopulateButtonsList();
@@ -1905,8 +2034,8 @@ public sealed class LauncherActivity : Activity
             UpdateSelectedInfo();
         }
 
-        selMinusBtn.Click += (_, _) => AdjustSelectedSize(-4f);
-        selPlusBtn.Click += (_, _) => AdjustSelectedSize(4f);
+        selMinusBtn.Click += (_, _) => AdjustSelectedSize(-6f);
+        selPlusBtn.Click += (_, _) => AdjustSelectedSize(6f);
 
         void HandleAddNewButton()
         {
@@ -2031,12 +2160,12 @@ public sealed class LauncherActivity : Activity
             view.AddView(rowLayout);
         }
 
-        var selectedSize = existing?.Size ?? 52f;
+        var selectedSize = existing?.Size ?? 96f;
         view.AddView(LauncherUiHelper.CreateSliderRow(
             this,
             "Button Size",
             "Diameter in logical UI pixels",
-            32f, 96f, 2f,
+            40f, 180f, 4f,
             selectedSize,
             v => $"{v:F0} px",
             val => selectedSize = val));
@@ -2649,8 +2778,9 @@ public sealed class LauncherActivity : Activity
     private void ApplyMobilePrefsToIntent(Intent intent, ISharedPreferences prefs)
     {
         MobileControlsLayoutCodec.SyncFromClientConfigIfNewer(prefs, FilesDir?.AbsolutePath);
+        MobileControlsLayoutCodec.EnsureScaleMigrated(prefs);
 
-        var s = prefs.GetFloat("mobile_scale", 1.0f);
+        var s = prefs.GetFloat("mobile_scale", MobileControlsLayoutCodec.DefaultControlsScale);
         intent.PutExtra("cvar_raw_mobile.controls_scale", s.ToString("F2", CultureInfo.InvariantCulture));
         var o = prefs.GetFloat("mobile_opacity", 0.85f);
         intent.PutExtra("cvar_raw_mobile.controls_opacity", o.ToString("F2", CultureInfo.InvariantCulture));
