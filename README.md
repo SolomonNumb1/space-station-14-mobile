@@ -24,6 +24,7 @@ Android port of [Space Station 14](https://github.com/space-wizards/space-statio
 - Supports bundled RobustToolbox `v297.0.0` out of the box plus **66+ pre-built Android engine releases** (`264.x` through `297.x`, including Marine/RMC variants) fetched automatically from [`SolomonNumb1/RobustToolbox`](https://github.com/SolomonNumb1/RobustToolbox/releases/tag/android-engines).
 - Supports both ACZ and external CDN content hosting (`manifest_url` / `zstd` streaming and direct `.zip` with HTTP `Range` resume).
 - Fork & server maintainers can customize mobile touch layouts and verify `/info` compatibility using [Server Integration & Custom Mobile Controls](docs/SERVER_INTEGRATION.md).
+- Tested server status and pre-release hub sweep notes are listed in [Tested Servers & Compatibility](docs/TESTED_SERVERS.md).
 
 ## Controls
 - **Virtual Thumbstick:** 8-way movement with independent touch tracking
@@ -56,7 +57,7 @@ Open **Controls & Settings** from the launcher footer:
 - `space-station-14/` - Upstream Space Station 14 (Git submodule)
 - `space-station-14/RobustToolbox/` - RobustToolbox engine with mobile & rendering patches (Git submodule)
 - `patches/` - Reproducible patch sets applied in CI (`client-fixes.patch`, `mobile.patch`, `mobile-lidgren.patch`)
-- `docs/` - Documentation ([`SERVER_INTEGRATION.md`](docs/SERVER_INTEGRATION.md), [`LEGAL.md`](docs/LEGAL.md))
+- `docs/` - Documentation ([`SERVER_INTEGRATION.md`](docs/SERVER_INTEGRATION.md), [`TESTED_SERVERS.md`](docs/TESTED_SERVERS.md), [`LEGAL.md`](docs/LEGAL.md))
 
 ## Building
 Built via GitHub Actions ([`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)).
@@ -66,6 +67,7 @@ Built via GitHub Actions ([`.github/workflows/android-release.yml`](.github/work
 - Multi-touch, swipe scrolling & crash reporter: **[Ixee24](https://github.com/Ixee24)**
 
 ## Documentation & Legal
+- [Tested Servers & Compatibility](docs/TESTED_SERVERS.md)
 - [Server Integration & Custom Mobile Controls](docs/SERVER_INTEGRATION.md)
 - [Legal Disclaimer & Notices](docs/LEGAL.md)
 - Open-source under the [MIT License](LICENSE).
