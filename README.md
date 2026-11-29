@@ -3,51 +3,48 @@
 Android port of [Space Station 14](https://github.com/space-wizards/space-station-14).
 
 > [!WARNING]
-> **Disclaimer / unofficial client**
-> 
-> This android port is NOT provided or supported by Space Wizards Federation, and at that moment more like proof of work.
-> 
-> * **Use at your own risk:** Stability, controls, and performance may vary depending on your device
-> * **Do not report mobile specific issues (crashes, low fps, ui bugs) via in game ahelp or to the official Wizard's Den staff**
-> * If you encounter bugs or performance problems related to the Android build, please report them directly in the section [issues](https://github.com/SolomonNumb1/space-station-14-mobile/issues) of this repository
-> * NEVERTHELESS, the project will be supported and improved
+> **Disclaimer / Unofficial Client**
+>
+> This Android port is **NOT** developed, provided, or supported by the Space Wizards Federation.
+>
+> * **Use at your own risk:** Stability, controls, and performance may vary depending on your device.
+> * **Do not report mobile-specific issues** (crashes, low FPS, touch UI bugs) via in-game `ahelp` or to official Wizard's Den staff.
+> * Report bugs or compatibility issues in the [Issues](https://github.com/SolomonNumb1/space-station-14-mobile/issues) section of this repository.
 
 ## Features
-- **True Multi-Touch:** Independent finger tracking for virtual controls and simultaneous button presses while moving.
-- **Swipe / Drag Scrolling:** Native swipe scrolling across all menus, crafting windows, storage containers, PDA, and lists.
-- **Customizable Layout:** Move, resize, and add custom key buttons via in-game **EDIT** mode.
-- **In-Game Window Dragging:** Movable windows and storage containers via touch headers.
-- **Server Cache Management:** Automatic purging on server updates and idle cache pruning to prevent storage bloat.
-- **In-App Logs & Crash Reporter:** View and share logs, dumps, and crash diagnostics directly from the launcher.
+- **Multi-Engine Support:** Downloads pre-compiled Android RobustToolbox engines on demand (`android-engines`, verified via SHA-256) for Wizard's Den and community forks (Goobstation, Starlight, Delta-V, Colonial Marines / RMC14, Deadspace, etc.).
+- **Touch Controls & Multi-Touch:** Move with the virtual joystick while pressing action buttons independently (`EXAM`, `PULL`, `ALT`, `SEC`, `USE`, `INTER`, `HAND`, `DROP`, `BAG`, `THROW`).
+- **Launcher Controls Editor:** Interactive two-column **Layout Editor** (drag buttons and joystick, snap to grid, safe-zone guides), **Buttons & Keys** list to add or rebind keys, and **Sensitivity & Video** settings (`200%` default scale, opacity, UI scale, FPS limit, lighting, parallax).
+- **Hub Cache & Retries:** Uses Android's native HTTP stack with GZip, caches the server list locally (`ss14_hub_cache.json`), and retries automatically if the hub drops temporarily.
+- **Per-Server Control Layouts:** Servers can offer custom touch layouts via `/mobile_layout.json` or `/info` (`mobile_layout`) without overwriting your global controls.
+- **Touch Navigation:** Swipe scrolling in menus, crafting, storage containers, and PDA, plus draggable window headers and pinch-to-zoom.
+- **Cache & Diagnostics:** Automatic cleanup of outdated server builds, in-app log viewer, and crash reporter.
 
-## Server Compatibility
-- Can only join servers running the exact same build version as this APK (Space Station 14 / RobustToolbox v292)
-- At that moment servers with different versions or custom forks are not supported (some is supported) ...because on pc the engines are download from a CDN, whereas on android none of the engines are pre compiled...
+## Server Compatibility & Custom Controls
+- Supports bundled RobustToolbox `v297.0.0` out of the box plus **66+ pre-built Android engine releases** (`264.x` through `297.x`, including Marine/RMC variants) fetched automatically from [`SolomonNumb1/RobustToolbox`](https://github.com/SolomonNumb1/RobustToolbox/releases/tag/android-engines).
+- Supports both ACZ and external CDN content hosting (`manifest_url` / `zstd` streaming and direct `.zip` with HTTP `Range` resume).
+- Fork & server maintainers can customize mobile touch layouts and verify `/info` compatibility using [Server Integration & Custom Mobile Controls](docs/SERVER_INTEGRATION.md).
 
 ## Controls
 - **Virtual Thumbstick:** 8-way movement with independent touch tracking
-- **USE (E):** Primary interaction / activate object
-- **SEC (Z):** Secondary interaction / use in hand
+- **USE (Z):** Use / activate held item
+- **INTER (E):** Primary interaction with world objects
+- **SEC (Right-Click):** Secondary interaction toggle (next world tap)
 - **HAND (X):** Swap active hand
-- **DROP (Q):** Drop item
-- **ALT (Alt):** Alt-click interaction
-- **EXAM (Shift):** Examine entity
-- **PULL (Ctrl):** Toggle pulling
-- **BAG (V):** Open/close backpack and storage inventory
+- **DROP (Q):** Drop held item
 - **THROW (Ctrl+Q):** Throw held item
-- **KBD:** Toggle soft keyboard
-- **HIDE:** Toggle on-screen touch controls visibility
-- **EDIT:** Drag and customize control layout in-game
-- **Gestures:**
-  - Swipe up/down to scroll menus and lists
-  - Drag window headers to reposition windows
-  - Pinch to zoom viewport
+- **BAG (V):** Open/close backpack & storage
+- **EXAM (Shift):** Examine toggle (next world tap)
+- **PULL (Ctrl):** Pull toggle (next world tap)
+- **ALT (Alt):** Alt-click toggle (next world tap)
+- **Top Utility Bar (`ESC` / `EDIT` / `HIDE` / `KEYB`):** Menu, live layout customization, visibility toggle, and virtual keyboard
+- **Gestures:** Swipe to scroll lists/menus, drag window headers to move UI windows, pinch to zoom
 
 ## Settings (Launcher)
-- Controls Scale & Opacity
-- Joystick Size & GUI Scaling
-- Display Resolution & FPS Limit
-- Server Cache Management (Auto-purge on update, Clear Cache button)
+Open **Controls & Settings** from the launcher footer:
+- **Layout Editor:** Drag buttons/joystick on a live preview canvas, toggle grid snap, adjust individual button sizes, edit key bindings, hide/restore buttons, or add custom key buttons.
+- **Buttons & Keys:** Full list view to add, edit, hide, or delete action buttons.
+- **Sensitivity & Video:** Touch overlay toggle, overall scale (`80%`–`280%`, default `200%`), opacity, joystick size, UI auto-scale / manual scale, target FPS, graphics/lighting toggles, and content cache cleanup.
 
 ## Requirements
 - Android 8.0+ (API 26+)
@@ -55,20 +52,21 @@ Android port of [Space Station 14](https://github.com/space-wizards/space-statio
 - OpenGL ES 3.0+
 
 ## Architecture
-- `Content.Android/` - Android app & launcher
+- `Content.Android/` - Android launcher, UI, engine/content downloaders, and SDL3 activity bridge
 - `space-station-14/` - Upstream Space Station 14 (Git submodule)
-- `RobustToolbox/` - RobustToolbox engine (Git submodule)
-- `patches/` - Mobile & client fixes
+- `space-station-14/RobustToolbox/` - RobustToolbox engine with mobile & rendering patches (Git submodule)
+- `patches/` - Reproducible patch sets applied in CI (`client-fixes.patch`, `mobile.patch`, `mobile-lidgren.patch`)
+- `docs/` - Documentation ([`SERVER_INTEGRATION.md`](docs/SERVER_INTEGRATION.md), [`LEGAL.md`](docs/LEGAL.md))
 
 ## Building
-Built via GitHub Actions (`.github/workflows/android-release.yml`).
+Built via GitHub Actions ([`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)).
 
 ## Credits
-- Initial port, native builds & launcher: **[SolomonNumb1](https://github.com/SolomonNumb1)**
+- Initial port, native builds, multi-engine support & launcher: **[SolomonNumb1](https://github.com/SolomonNumb1)**
 - Multi-touch, swipe scrolling & crash reporter: **[Ixee24](https://github.com/Ixee24)**
 
-## License & Legal
-This project is open-source under the [MIT License](LICENSE).
-For full legal disclaimers, trademark notices, and third-party attributions, please refer to [LEGAL.md](LEGAL.md).
-"Space Station 14" and "RobustToolbox" are copyrighted by the Space Wizards Federation and individual contributors.
-This project is an independent community project and is not affiliated with or endorsed by the Space Wizards Federation.
+## Documentation & Legal
+- [Server Integration & Custom Mobile Controls](docs/SERVER_INTEGRATION.md)
+- [Legal Disclaimer & Notices](docs/LEGAL.md)
+- Open-source under the [MIT License](LICENSE).
+- "Space Station 14" and "RobustToolbox" are copyrighted by the Space Wizards Federation and individual contributors. This independent community project is not affiliated with or endorsed by the Space Wizards Federation.
