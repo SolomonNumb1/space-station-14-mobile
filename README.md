@@ -11,6 +11,22 @@ Android port of [Space Station 14](https://github.com/space-wizards/space-statio
 > * **Do not report mobile-specific issues** (crashes, low FPS, touch UI bugs) via in-game `ahelp` or to official Wizard's Den staff.
 > * Report bugs or compatibility issues in the [Issues](https://github.com/SolomonNumb1/space-station-14-mobile/issues) section of this repository.
 
+### System Requirements
+
+**Minimum:**
+- **OS:** Android 8.0+ (API 26+)
+- **SoC:** MediaTek Helio G99 / Snapdragon 695 class or equivalent (`arm64-v8a`)
+- **GPU:** OpenGL ES 3.0+
+- **RAM:** 8 GB *(4–6 GB devices may launch the lobby or lighter servers, but struggle or hit out-of-memory limits in populated rounds)*
+- **Storage:** 4+ GB free space (APK + downloaded engines + server content cache)
+
+**Recommended:**
+- **OS:** Android 11+
+- **SoC:** Snapdragon 7+ / 8-series, Dimensity 8000/9000 series, or equivalent (`arm64-v8a`)
+- **GPU:** OpenGL ES 3.2
+- **RAM:** 12 GB+
+- **Storage:** 4+ GB free space
+
 ## Features
 - **Multi-Engine Support:** Downloads pre-compiled Android RobustToolbox engines on demand (`android-engines`, verified via SHA-256) for Wizard's Den and community forks (Goobstation, Starlight, Delta-V, Colonial Marines / RMC14, Deadspace, etc.).
 - **Touch Controls & Multi-Touch:** Move with the virtual joystick while pressing action buttons independently (`EXAM`, `PULL`, `ALT`, `SEC`, `USE`, `INTER`, `HAND`, `DROP`, `BAG`, `THROW`).
