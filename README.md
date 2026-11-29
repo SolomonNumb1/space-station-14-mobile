@@ -63,11 +63,6 @@ Open **Controls & Settings** from the launcher footer:
 - **Buttons & Keys:** Full list view to add, edit, hide, or delete action buttons.
 - **Sensitivity & Video:** Touch overlay toggle, overall scale (`80%`–`280%`, default `200%`), opacity, joystick size, UI auto-scale / manual scale, target FPS, graphics/lighting toggles, and content cache cleanup.
 
-## Requirements
-- Android 8.0+ (API 26+)
-- ARM64 (`arm64-v8a`)
-- OpenGL ES 3.0+
-
 ## Architecture
 - `Content.Android/` - Android launcher, UI, engine/content downloaders, and SDL3 activity bridge
 - `space-station-14/` - Upstream Space Station 14 (Git submodule)
