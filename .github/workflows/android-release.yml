@@ -100,7 +100,7 @@ jobs:
           fi
 
       - name: Build Android Release APK
-        run: dotnet build Content.Android/Content.Android.csproj -c Release
+        run: dotnet build Content.Android/Content.Android.csproj -c Release -p:AndroidPackageFormats=apk
         env:
           AndroidSigningKeyStore: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
           AndroidSigningKeyAlias: ${{ secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_ALIAS || 'ss14mobile' }}

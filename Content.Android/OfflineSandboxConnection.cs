@@ -42,7 +42,7 @@ internal sealed class OfflineSandboxConnection(Context context, string directory
                 Task.Delay(250, timeout.Token).GetAwaiter().GetResult();
             }
         }
-        catch (OperationCanceledException)
+        catch (System.OperationCanceledException)
         {
         }
 

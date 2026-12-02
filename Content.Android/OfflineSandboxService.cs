@@ -29,7 +29,7 @@ public sealed class OfflineSandboxService : Service
             IsBackground = true
         };
         thread.Start();
-        return new Binder();
+        return new global::Android.OS.Binder();
     }
 
     public override void OnDestroy()
