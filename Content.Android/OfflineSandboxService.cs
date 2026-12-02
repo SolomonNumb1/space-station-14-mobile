@@ -44,6 +44,7 @@ public sealed class OfflineSandboxService : Service
         var ready = false;
         try
         {
+            AndroidMonoRuntime.DisableBranchOptimization();
             BundledResources.EnsurePresent(this, directory);
             SQLitePCL.Batteries_V2.Init();
             var program = typeof(ResourceProgram).Assembly.GetType("Robust.Shared.ProgramShared", throwOnError: true)!;

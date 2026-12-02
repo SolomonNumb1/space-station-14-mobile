@@ -5589,6 +5589,57 @@ index 06da1b7f8..38ded8f5f 100644
              foreach (var loadedModule in _modLoader.LoadedModules)
              {
                  _config.LoadCVarsFromAssembly(loadedModule);
+diff --git a/Robust.Server/Console/SystemConsoleManager.cs b/Robust.Server/Console/SystemConsoleManager.cs
+index 21db91ebd..280e19ded 100644
+--- a/Robust.Server/Console/SystemConsoleManager.cs
++++ b/Robust.Server/Console/SystemConsoleManager.cs
+@@ -41,7 +41,8 @@ namespace Robust.Server.Console
+         // This is ridiculously expensive to fetch for some reason.
+         // I'm gonna just assume that this can't change during the lifetime of the process. I hope.
+         // I want this ridiculous 0.1% CPU usage off my profiler.
+-        private readonly bool _userInteractive = Environment.UserInteractive && !System.Console.IsInputRedirected;
++        private readonly bool _userInteractive = !OperatingSystem.IsAndroid() &&
++                                                 Environment.UserInteractive && !System.Console.IsInputRedirected;
+ 
+         private TimeSpan _lastTitleUpdate;
+         private long _lastReceivedBytes;
+@@ -66,7 +67,7 @@ namespace Robust.Server.Console
+                 }
+             }
+ 
+-            if (Environment.UserInteractive)
++            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
+             {
+                 Con.CancelKeyPress -= CancelKeyHandler;
+             }
+@@ -74,7 +75,7 @@ namespace Robust.Server.Console
+ 
+         public void PostInject()
+         {
+-            if (Environment.UserInteractive)
++            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
+             {
+                 Con.CancelKeyPress += CancelKeyHandler;
+             }
+@@ -125,6 +126,9 @@ namespace Robust.Server.Console
+ 
+         public void UpdateInput()
+         {
++            if (OperatingSystem.IsAndroid())
++                return;
++
+             if (_userInteractive)
+             {
+                 HandleKeyboard();
+@@ -278,7 +282,7 @@ namespace Robust.Server.Console
+ 
+         public void DrawCommandLine()
+         {
+-            if (Con.WindowWidth <= 0) return;
++            if (OperatingSystem.IsAndroid() || Con.WindowWidth <= 0) return;
+             ClearCurrentLine();
+             Con.SetCursorPosition(0, Con.CursorTop);
+             Con.Write("> " + currentBuffer);
 diff --git a/Robust.Server/Program.cs b/Robust.Server/Program.cs
 index af66f4533..44d3eaf05 100644
 --- a/Robust.Server/Program.cs
@@ -6354,6 +6405,57 @@ index b58f22eb1..1cd67d0c5 100644
                  if (!path.Value.TryRelativeTo(prefix, out var relative))
                  {
                      continue;
+diff --git a/Robust.Shared/GameObjects/CompIdx.cs b/Robust.Shared/GameObjects/CompIdx.cs
+index 9e141a29a..b10a309fe 100644
+--- a/Robust.Shared/GameObjects/CompIdx.cs
++++ b/Robust.Shared/GameObjects/CompIdx.cs
+@@ -15,15 +15,23 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+     internal readonly bool Dense;
+     internal readonly int DenseIndex;
+ 
+-    internal static CompIdx Index<T>() => Store<T>.Index;
++    internal static CompIdx Index<T>() => OperatingSystem.IsAndroid()
++        ? new CompIdx(Store<T>.TypeIndex)
++        : Store<T>.Index;
+ 
+     internal static int ArrayIndex<T>() => Index<T>().Value;
+ 
+     internal static CompIdx GetIndex(Type type)
+     {
+-        return (CompIdx)typeof(Store<>)
+-            .MakeGenericType(type)
+-            .GetField(nameof(Store<int>.Index), BindingFlags.Static | BindingFlags.Public)!
++        var storage = typeof(Store<>).MakeGenericType(type);
++        if (OperatingSystem.IsAndroid())
++        {
++            return new CompIdx((int)storage
++                .GetField(nameof(Store<int>.TypeIndex), BindingFlags.Static | BindingFlags.Public)!
++                .GetValue(null)!);
++        }
++
++        return (CompIdx)storage.GetField(nameof(Store<int>.Index), BindingFlags.Static | BindingFlags.Public)!
+             .GetValue(null)!;
+     }
+ 
+@@ -46,7 +54,7 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+ 
+     internal static bool GetDense<T>()
+     {
+-        return Store<T>.Index.Dense;
++        return !OperatingSystem.IsAndroid() && Store<T>.Index.Dense;
+     }
+ 
+     internal static void SetDense<T>(bool dense, int index)
+@@ -67,7 +75,8 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+     private static class Store<T>
+     {
+         // ReSharper disable once StaticMemberInGenericType
+-        public static CompIdx Index = new(Interlocked.Increment(ref _CompIdxMaster));
++        public static readonly int TypeIndex = Interlocked.Increment(ref _CompIdxMaster);
++        public static CompIdx Index = new(TypeIndex);
+     }
+ 
+     internal CompIdx(int value)
 diff --git a/Robust.Shared/GameObjects/Component.cs b/Robust.Shared/GameObjects/Component.cs
 index 9a9882efe..c7bf71768 100644
 --- a/Robust.Shared/GameObjects/Component.cs
@@ -6383,9 +6485,18 @@ index 9a9882efe..c7bf71768 100644
          [ViewVariables]
          public bool Initialized => LifeStage >= ComponentLifeStage.Initializing;
 diff --git a/Robust.Shared/GameObjects/ComponentFactory.cs b/Robust.Shared/GameObjects/ComponentFactory.cs
-index ff9c97f96..5e0732397 100644
+index ff9c97f96..782fb58a1 100644
 --- a/Robust.Shared/GameObjects/ComponentFactory.cs
 +++ b/Robust.Shared/GameObjects/ComponentFactory.cs
+@@ -130,7 +130,7 @@ namespace Robust.Shared.GameObjects
+                 throw new InvalidOperationException($"{lowerCaseName} is already registered, previous: {prevName}");
+ 
+             var unsaved = type.HasCustomAttribute<UnsavedComponentAttribute>();
+-            var dense = type.HasCustomAttribute<DenseComponentAttribute>();
++            var dense = !OperatingSystem.IsAndroid() && type.HasCustomAttribute<DenseComponentAttribute>();
+             var networked = type.HasCustomAttribute<NetworkedComponentAttribute>();
+ 
+             var registration = new ComponentRegistration(name, type, idx, unsaved, dense)
 @@ -485,18 +485,28 @@ namespace Robust.Shared.GameObjects
              var idxToType = _idxToType.ToDictionary();
              var ignored = _ignored.ToHashSet();
@@ -6464,7 +6575,7 @@ index 4e3c678bf..723432eac 100644
      }
  
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-index 493646cc6..5673e90a1 100644
+index 493646cc6..ebbd54f12 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 @@ -221,7 +221,7 @@ namespace Robust.Shared.GameObjects
@@ -6485,6 +6596,15 @@ index 493646cc6..5673e90a1 100644
  
              RaiseLocalEventCore(uid, ref unitRef, _eventData.GetValueOrDefault(type), broadcast);
          }
+@@ -501,7 +501,7 @@ namespace Robust.Shared.GameObjects
+         }
+ 
+         /// <param name="DenseIndex">Dense storage index of the component, or -1.</param>
+-        internal readonly record struct ArchetypeEventEntry(CompIdx Component, int DenseIndex, DirectedRegistration Registration);
++        internal sealed record ArchetypeEventEntry(CompIdx Component, int DenseIndex, DirectedRegistration Registration);
+ 
+         /// <summary>
+         /// All directed events handled on an archetype with their handlers in order.
 diff --git a/Robust.Shared/GameObjects/EntityEvents.cs b/Robust.Shared/GameObjects/EntityEvents.cs
 index 6e246f53a..0e987992a 100644
 --- a/Robust.Shared/GameObjects/EntityEvents.cs
@@ -9743,54 +9863,3 @@ index f9d846582..cd21e8e22 100644
          }
  
          internal static bool HasParameterlessConstructor(this Type type, BindingFlags flags = BindingFlags.Instance | BindingFlags.Public)
-diff --git a/Robust.Server/Console/SystemConsoleManager.cs b/Robust.Server/Console/SystemConsoleManager.cs
-index 21db91ebd..280e19ded 100644
---- a/Robust.Server/Console/SystemConsoleManager.cs
-+++ b/Robust.Server/Console/SystemConsoleManager.cs
-@@ -41,7 +41,8 @@ namespace Robust.Server.Console
-         // This is ridiculously expensive to fetch for some reason.
-         // I'm gonna just assume that this can't change during the lifetime of the process. I hope.
-         // I want this ridiculous 0.1% CPU usage off my profiler.
--        private readonly bool _userInteractive = Environment.UserInteractive && !System.Console.IsInputRedirected;
-+        private readonly bool _userInteractive = !OperatingSystem.IsAndroid() &&
-+                                                 Environment.UserInteractive && !System.Console.IsInputRedirected;
- 
-         private TimeSpan _lastTitleUpdate;
-         private long _lastReceivedBytes;
-@@ -66,7 +67,7 @@ namespace Robust.Server.Console
-                 }
-             }
- 
--            if (Environment.UserInteractive)
-+            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
-             {
-                 Con.CancelKeyPress -= CancelKeyHandler;
-             }
-@@ -74,7 +75,7 @@ namespace Robust.Server.Console
- 
-         public void PostInject()
-         {
--            if (Environment.UserInteractive)
-+            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
-             {
-                 Con.CancelKeyPress += CancelKeyHandler;
-             }
-@@ -125,6 +126,9 @@ namespace Robust.Server.Console
- 
-         public void UpdateInput()
-         {
-+            if (OperatingSystem.IsAndroid())
-+                return;
-+
-             if (_userInteractive)
-             {
-                 HandleKeyboard();
-@@ -278,7 +282,7 @@ namespace Robust.Server.Console
- 
-         public void DrawCommandLine()
-         {
--            if (Con.WindowWidth <= 0) return;
-+            if (OperatingSystem.IsAndroid() || Con.WindowWidth <= 0) return;
-             ClearCurrentLine();
-             Con.SetCursorPosition(0, Con.CursorTop);
-             Con.Write("> " + currentBuffer);

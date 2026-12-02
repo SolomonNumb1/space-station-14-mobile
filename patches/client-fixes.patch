@@ -1936,7 +1936,7 @@ index 5c98930e7..1ddfabec2 100644
              SpriteSystem.LayerSetRsiState((uid, args.Sprite), LockVisualLayers.Lock, locked ? comp.StateLocked : comp.StateUnlocked);
          }
 diff --git a/Content.Client/MainMenu/MainMenu.cs b/Content.Client/MainMenu/MainMenu.cs
-index 78a287663..2dbfd9fde 100644
+index 78a287663..f3d0c6ff9 100644
 --- a/Content.Client/MainMenu/MainMenu.cs
 +++ b/Content.Client/MainMenu/MainMenu.cs
 @@ -1,4 +1,10 @@
@@ -1950,7 +1950,7 @@ index 78a287663..2dbfd9fde 100644
  using Content.Client.MainMenu.UI;
  using Content.Client.UserInterface.Systems.EscapeMenu;
  using Robust.Client;
-@@ -26,38 +32,61 @@ public sealed partial class MainScreen : Robust.Client.State.State
+@@ -26,38 +32,63 @@ public sealed partial class MainScreen : Robust.Client.State.State
          [Dependency] private IResourceCache _resourceCache = default!;
          [Dependency] private IUserInterfaceManager _userInterfaceManager = default!;
          [Dependency] private ILogManager _logManager = default!;
@@ -1987,6 +1987,8 @@ index 78a287663..2dbfd9fde 100644
              _mainMenuControl.QuitButton.OnPressed += QuitButtonPressed;
              _mainMenuControl.OptionsButton.OnPressed += OptionsButtonPressed;
              _mainMenuControl.DirectConnectButton.OnPressed += DirectConnectButtonPressed;
++            _mainMenuControl.ServersButton.Visible =
++                AppDomain.CurrentDomain.GetData("SS14_OFFLINE_SANDBOX") is not true;
 +            _mainMenuControl.ServersButton.OnPressed += ServersButtonPressed;
              _mainMenuControl.AddressBox.OnTextEntered += AddressBoxEntered;
              _mainMenuControl.ChangelogButton.OnPressed += ChangelogButtonPressed;
@@ -2012,7 +2014,7 @@ index 78a287663..2dbfd9fde 100644
              _mainMenuControl.Dispose();
          }
  
-@@ -82,6 +111,30 @@ private void DirectConnectButtonPressed(BaseButton.ButtonEventArgs args)
+@@ -82,6 +113,30 @@ private void DirectConnectButtonPressed(BaseButton.ButtonEventArgs args)
              TryConnect(input.Text);
          }
  
@@ -2043,7 +2045,7 @@ index 78a287663..2dbfd9fde 100644
          private void AddressBoxEntered(LineEdit.LineEditEventArgs args)
          {
              if (_isConnecting)
-@@ -92,9 +145,18 @@ private void AddressBoxEntered(LineEdit.LineEditEventArgs args)
+@@ -92,9 +147,18 @@ private void AddressBoxEntered(LineEdit.LineEditEventArgs args)
              TryConnect(args.Text);
          }
  
@@ -2064,7 +2066,7 @@ index 78a287663..2dbfd9fde 100644
              if (!UsernameHelpers.IsNameValid(inputName, out var reason))
              {
                  var invalidReason = Loc.GetString(reason.ToText());
-@@ -111,22 +173,156 @@ private void TryConnect(string address)
+@@ -111,22 +175,156 @@ private void TryConnect(string address)
                  _configurationManager.SaveToFile();
              }
  
@@ -2224,7 +2226,7 @@ index 78a287663..2dbfd9fde 100644
          private void RunLevelChanged(object? obj, RunLevelChangedEventArgs args)
          {
              switch (args.NewLevel)
-@@ -134,15 +330,41 @@ private void RunLevelChanged(object? obj, RunLevelChangedEventArgs args)
+@@ -134,15 +332,41 @@ private void RunLevelChanged(object? obj, RunLevelChangedEventArgs args)
                  case ClientRunLevel.Connecting:
                      _setConnectingState(true);
                      break;
@@ -2266,7 +2268,7 @@ index 78a287663..2dbfd9fde 100644
              var match6 = IPv6Regex.Match(address);
              if (match6 != Match.Empty)
              {
-@@ -181,7 +403,11 @@ private void ParseAddress(string address, out string ip, out ushort port)
+@@ -181,7 +405,11 @@ private void ParseAddress(string address, out string ip, out ushort port)
  
          private void _onConnectFailed(object? _, NetConnectFailArgs args)
          {
@@ -2279,7 +2281,7 @@ index 78a287663..2dbfd9fde 100644
              _netManager.ConnectFailed -= _onConnectFailed;
              _setConnectingState(false);
          }
-@@ -190,6 +416,7 @@ private void _setConnectingState(bool state)
+@@ -190,6 +418,7 @@ private void _setConnectingState(bool state)
          {
              _isConnecting = state;
              _mainMenuControl.DirectConnectButton.Disabled = state;

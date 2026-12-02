@@ -748,33 +748,11 @@ namespace Content.Android
             return (Assembly.Load("Robust.Shared"), Assembly.Load("Robust.Client"), filesDir);
         }
 
-        private static unsafe void DisableMonoBranchOptimization()
-        {
-            if (!NativeLibrary.TryLoad("libmonosgen-2.0.so", out var monoLib) ||
-                !NativeLibrary.TryGetExport(monoLib, "mono_jit_parse_options", out var parseFn))
-            {
-                return;
-            }
-
-            var argPtr = Marshal.StringToHGlobalAnsi("-O=-branch");
-            try
-            {
-                var argv = stackalloc nint[1];
-                argv[0] = argPtr;
-                var fn = (delegate* unmanaged[Cdecl]<int, nint*, int>)parseFn;
-                fn(1, argv);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(argPtr);
-            }
-        }
-
         protected override void OnCreate(Bundle? savedInstanceState)
         {
             try
             {
-                DisableMonoBranchOptimization();
+                AndroidMonoRuntime.DisableBranchOptimization();
                 System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=32m,soft-heap-limit=512m");
             }
             catch { }
@@ -1359,6 +1337,7 @@ namespace Content.Android
                 }
 
                 var offline = _offlineSandbox != null;
+                AppDomain.CurrentDomain.SetData("SS14_OFFLINE_SANDBOX", offline);
                 if (offline && !_offlineSandbox!.WaitForServer())
                 {
                     RunOnUiThread(() =>
