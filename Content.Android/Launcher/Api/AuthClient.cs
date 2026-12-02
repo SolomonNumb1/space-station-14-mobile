@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Content.Android.Launcher.Models;
@@ -35,12 +36,22 @@ public sealed class AuthClient
         "https://auth.fallback.spacestation14.com/"
     };
 
-    public async Task<AuthResult> AuthenticateAsync(string username, string password, CancellationToken ct = default)
+    private static readonly JsonSerializerOptions RequestJsonOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    public async Task<AuthResult> AuthenticateAsync(
+        string username,
+        string password,
+        string? tfaCode = null,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
             return AuthResult.Fail("Username and password are required.");
 
-        var req = new AuthAuthenticateRequest(username.Trim(), password);
+        var normalizedCode = string.IsNullOrWhiteSpace(tfaCode) ? null : tfaCode.Trim();
+        var req = new AuthAuthenticateRequest(username.Trim(), password, normalizedCode);
 
         foreach (var baseUrl in AuthBases)
         {
@@ -50,7 +61,7 @@ public sealed class AuthClient
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(10));
 
-                using var resp = await Http.PostAsJsonAsync(endpoint, req, cts.Token);
+                using var resp = await Http.PostAsJsonAsync(endpoint, req, RequestJsonOptions, cts.Token);
 
                 if (resp.IsSuccessStatusCode)
                 {
@@ -73,6 +84,16 @@ public sealed class AuthClient
                     try
                     {
                         var err = await resp.Content.ReadFromJsonAsync<AuthErrorResponse>(cancellationToken: cts.Token);
+                        if (string.Equals(err?.Code, "TfaRequired", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return AuthResult.NeedsTfa();
+                        }
+
+                        if (string.Equals(err?.Code, "TfaInvalid", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return AuthResult.Fail("Invalid two-factor authentication code.");
+                        }
+
                         if (err?.Errors != null && err.Errors.Length > 0)
                         {
                             return AuthResult.Fail(string.Join("\n", err.Errors));

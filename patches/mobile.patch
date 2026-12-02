@@ -5641,19 +5641,31 @@ index 21db91ebd..280e19ded 100644
              Con.SetCursorPosition(0, Con.CursorTop);
              Con.Write("> " + currentBuffer);
 diff --git a/Robust.Server/Program.cs b/Robust.Server/Program.cs
-index af66f4533..44d3eaf05 100644
+index af66f4533..b4893b647 100644
 --- a/Robust.Server/Program.cs
 +++ b/Robust.Server/Program.cs
-@@ -70,6 +70,7 @@ namespace Robust.Server
+@@ -70,6 +70,19 @@ namespace Robust.Server
  
              string strVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString();
              logger.Info("Server Version " + strVersion + " -> Ready");
++            if (options.OnCommandExecutorReady != null)
++            {
++                var consoleHost = deps.Resolve<Robust.Server.Console.IServerConsoleHost>();
++                var taskManager = deps.Resolve<ITaskManager>();
++                options.OnCommandExecutorReady(cmd =>
++                {
++                    if (!string.IsNullOrWhiteSpace(cmd))
++                    {
++                        taskManager.RunOnMainThread(() => consoleHost.ExecuteCommand(null, cmd));
++                    }
++                });
++            }
 +            options.OnReady?.Invoke();
  
              server.MainLoop();
  
 diff --git a/Robust.Server/ServerOptions.cs b/Robust.Server/ServerOptions.cs
-index b123184b3..ce6896e0c 100644
+index b123184b3..0e98663fc 100644
 --- a/Robust.Server/ServerOptions.cs
 +++ b/Robust.Server/ServerOptions.cs
 @@ -1,3 +1,5 @@
@@ -5662,12 +5674,13 @@ index b123184b3..ce6896e0c 100644
  using Robust.Shared;
  using Robust.Shared.Utility;
  
-@@ -5,6 +7,9 @@ namespace Robust.Server
+@@ -5,6 +7,10 @@ namespace Robust.Server
  {
      public sealed class ServerOptions
      {
 +        public Assembly[]? BundledContentAssemblies { get; init; }
 +        public Action? OnReady { get; init; }
++        public Action<Action<string>>? OnCommandExecutorReady { get; init; }
 +
          /// <summary>
          ///     Whether content sandboxing will be enabled & enforced.

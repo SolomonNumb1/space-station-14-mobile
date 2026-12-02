@@ -42,6 +42,7 @@ namespace Content.Android
     {
         public static MainActivity? Instance { get; private set; }
         private OfflineSandboxConnection? _offlineSandbox;
+        private LocalServerConfig? _sandboxConfig;
 
         public MainActivity()
         {
@@ -819,11 +820,31 @@ namespace Content.Android
 
             if (Intent?.GetBooleanExtra(OfflineSandboxService.LaunchExtra, false) == true)
             {
-                _offlineSandbox = new OfflineSandboxConnection(this, FilesDir!.AbsolutePath);
-                _offlineSandbox.Start();
+                var cfg = LocalServerConfig.Load(this);
+                if (Intent.HasExtra(OfflineSandboxService.MapExtra))
+                    cfg.MapId = Intent.GetStringExtra(OfflineSandboxService.MapExtra) ?? string.Empty;
+                if (Intent.HasExtra(OfflineSandboxService.PortExtra))
+                {
+                    var p = Intent.GetIntExtra(OfflineSandboxService.PortExtra, cfg.Port);
+                    if (p is >= 1024 and <= 65535)
+                        cfg.Port = p;
+                }
+                if (Intent.HasExtra(OfflineSandboxService.LanExtra))
+                    cfg.LanEnabled = Intent.GetBooleanExtra(OfflineSandboxService.LanExtra, cfg.LanEnabled);
+                if (Intent.HasExtra(OfflineSandboxService.CustomDirExtra))
+                    cfg.CustomServerDir = Intent.GetStringExtra(OfflineSandboxService.CustomDirExtra) ?? string.Empty;
+
+                _sandboxConfig = cfg;
+                _offlineSandbox = new OfflineSandboxConnection(this, FilesDir!.AbsolutePath)
+                {
+                    KeepAliveOnStop = Intent.GetBooleanExtra(OfflineSandboxService.KeepAliveExtra, false)
+                };
+                _offlineSandbox.Start(cfg);
             }
             base.OnCreate(savedInstanceState);
             Instance = this;
+            if (_offlineSandbox != null)
+                AddInGameServerConsoleButton();
             try
             {
                 var im = (global::Android.Hardware.Input.InputManager?)GetSystemService(InputService);
@@ -990,6 +1011,58 @@ namespace Content.Android
             base.OnDestroy();
         }
 
+
+        private void AddInGameServerConsoleButton()
+        {
+            try
+            {
+                var filesDir = FilesDir?.AbsolutePath;
+                if (string.IsNullOrEmpty(filesDir))
+                    return;
+
+                var density = Resources?.DisplayMetrics?.Density ?? 1f;
+                var btn = Content.Android.Launcher.UI.LauncherUiHelper.CreateButton(
+                    this,
+                    "SRV",
+                    global::Android.Graphics.Color.Argb(170, 32, 34, 42),
+                    Content.Android.Launcher.UI.LauncherTheme.NanoGold,
+                    Content.Android.Launcher.UI.LauncherTheme.ControlMid,
+                    10.5f,
+                    true,
+                    26,
+                    12f);
+                btn.SetPadding((int)(10 * density), 0, (int)(10 * density), 0);
+                btn.Focusable = false;
+                btn.Click += (_, _) =>
+                {
+                    if (_offlineSandbox == null)
+                        return;
+
+                    ServerConsoleDialogHelper.Show(
+                        this,
+                        filesDir,
+                        cmd => _offlineSandbox.SendCommand(cmd));
+                };
+
+                var host = new global::Android.Widget.FrameLayout(this) { Focusable = false };
+                var btnLp = new global::Android.Widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WrapContent,
+                    (int)(26 * density),
+                    GravityFlags.Top | GravityFlags.CenterHorizontal)
+                {
+                    TopMargin = (int)(6 * density),
+                    LeftMargin = (int)(175 * density)
+                };
+                host.AddView(btn, btnLp);
+                AddContentView(host, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MatchParent,
+                    ViewGroup.LayoutParams.MatchParent));
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Warn("SS14Launch", $"Failed to add in-game SRV button: {ex.Message}");
+            }
+        }
 
         private void ApplyImmersiveMode()
         {
@@ -1371,7 +1444,9 @@ namespace Content.Android
                 }
 
                 var mountZip = offline ? null : LaunchMountZip;
-                var connectAddr = offline ? $"127.0.0.1:{OfflineSandboxService.Port}" : LaunchConnectAddress;
+                var connectAddr = offline
+                    ? $"127.0.0.1:{_sandboxConfig?.Port ?? OfflineSandboxService.Port}"
+                    : LaunchConnectAddress;
                 var ss14Addr = offline ? null : LaunchSs14Address;
                 var rawServerKey = !string.IsNullOrWhiteSpace(ss14Addr) ? ss14Addr : connectAddr;
                 if (!string.IsNullOrWhiteSpace(rawServerKey))
@@ -1467,6 +1542,22 @@ namespace Content.Android
 
                 if (!string.IsNullOrEmpty(connectAddr))
                 {
+                    if (offline && !string.IsNullOrWhiteSpace(_sandboxConfig?.CustomServerDir) && Directory.Exists(_sandboxConfig.CustomServerDir))
+                    {
+                        var customDir = _sandboxConfig.CustomServerDir;
+                        var customZip = Path.Combine(customDir, "resources.zip");
+                        if (File.Exists(customZip))
+                        {
+                            args.Add("--mount-zip");
+                            args.Add(customZip);
+                        }
+                        var customResDir = Path.Combine(customDir, "Resources");
+                        if (Directory.Exists(customResDir))
+                        {
+                            args.Add("--mount-dir");
+                            args.Add(customResDir);
+                        }
+                    }
                     if (hasZip)
                     {
                         args.Add("--mount-zip");

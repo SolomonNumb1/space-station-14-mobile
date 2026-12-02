@@ -97,6 +97,11 @@ public sealed class LauncherActivity : Activity
     private Button _filterBtn = default!;
     private LinearLayout _filtersPanel = default!;
 
+    private const int RequestCodePickServerFolder = 1003;
+    private OfflineSandboxConnection? _launcherServerConn;
+    private EditText? _sandboxCustomDirInput;
+    private TextView? _sandboxFolderStatusText;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -169,6 +174,8 @@ public sealed class LauncherActivity : Activity
         _hubRetryCts?.Cancel();
         _hubRetryCts?.Dispose();
         _hubRetryCts = null;
+        _launcherServerConn?.Stop();
+        _launcherServerConn = null;
         base.OnDestroy();
         ContentDownloadService.ProgressChanged -= OnServiceProgressChanged;
         ContentDownloadService.DownloadCompleted -= OnServiceDownloadCompleted;
@@ -392,7 +399,7 @@ public sealed class LauncherActivity : Activity
         var sandboxLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         sandboxLp.SetMargins(0, 0, (int)(8 * density), 0);
         sandboxBtn.LayoutParameters = sandboxLp;
-        sandboxBtn.Click += (_, _) => LaunchOfflineSandbox();
+        sandboxBtn.Click += (_, _) => ShowSandboxDialog();
         bottomBar.AddView(sandboxBtn);
 
         var logsBtn = LauncherUiHelper.CreateButton(this, "Logs", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 0, 3f);
@@ -1432,6 +1439,28 @@ public sealed class LauncherActivity : Activity
             };
             view.AddView(pInput);
 
+            var tfaInput = LauncherUiHelper.CreateInput(
+                this,
+                "2FA Code (Authenticator)",
+                null,
+                global::Android.Text.InputTypes.ClassNumber,
+                global::Android.Views.InputMethods.ImeAction.Done);
+            tfaInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = (int)(8 * density)
+            };
+            tfaInput.Visibility = ViewStates.Gone;
+            view.AddView(tfaInput);
+
+            var authStatusText = new TextView(this)
+            {
+                TextSize = 11.5f,
+                Visibility = ViewStates.Gone
+            };
+            authStatusText.SetTextColor(LauncherTheme.NanoGold);
+            authStatusText.SetPadding(0, (int)(6 * density), 0, 0);
+            view.AddView(authStatusText);
+
             uInput.EditorAction += (_, e) =>
             {
                 if (e.ActionId == global::Android.Views.InputMethods.ImeAction.Next ||
@@ -1448,30 +1477,67 @@ public sealed class LauncherActivity : Activity
             };
             loginBtn.Click += async (_, _) =>
             {
-                HideKeyboard(pInput);
-                var res = await _authClient.AuthenticateAsync(uInput.Text ?? "", pInput.Text ?? "");
-                if (res.Success && res.Account != null)
+                var tfaVisible = tfaInput.Visibility == ViewStates.Visible;
+                HideKeyboard(tfaVisible ? tfaInput : pInput);
+                loginBtn.Enabled = false;
+                loginBtn.Text = "Logging in...";
+                authStatusText.Visibility = ViewStates.Gone;
+                try
                 {
-                    _storage.AddOrUpdateAccount(res.Account);
-                    try
+                    var code = tfaVisible ? tfaInput.Text : null;
+                    var res = await _authClient.AuthenticateAsync(uInput.Text ?? "", pInput.Text ?? "", code);
+                    if (res.Success && res.Account != null)
                     {
-                        var authFile = Path.Combine(FilesDir?.AbsolutePath ?? "", "auth.json");
-                        var json = $"{{\"token\":\"{res.Account.Token}\",\"username\":\"{res.Account.Username}\",\"userId\":\"{res.Account.UserId}\"}}";
-                        File.WriteAllText(authFile, json);
+                        _storage.AddOrUpdateAccount(res.Account);
+                        try
+                        {
+                            var authFile = Path.Combine(FilesDir?.AbsolutePath ?? "", "auth.json");
+                            var json = System.Text.Json.JsonSerializer.Serialize(new
+                            {
+                                token = res.Account.Token,
+                                username = res.Account.Username,
+                                userId = res.Account.UserId
+                            });
+                            File.WriteAllText(authFile, json);
+                        }
+                        catch {}
+                        UpdateAccountButton();
+                        Toast.MakeText(this, $"Logged in as {res.Account.Username}", ToastLength.Short)?.Show();
+                        modal?.Dismiss();
                     }
-                    catch {}
-                    UpdateAccountButton();
-                    Toast.MakeText(this, $"Logged in as {res.Account.Username}", ToastLength.Short)?.Show();
-                    modal?.Dismiss();
+                    else if (res.TfaRequired)
+                    {
+                        tfaInput.Visibility = ViewStates.Visible;
+                        tfaInput.RequestFocus();
+                        authStatusText.Text = "Enter the 6-digit 2FA code from your authenticator app and press Log In.";
+                        authStatusText.Visibility = ViewStates.Visible;
+                    }
+                    else
+                    {
+                        authStatusText.Text = res.ErrorMessage ?? "Authentication failed.";
+                        authStatusText.Visibility = ViewStates.Visible;
+                        Toast.MakeText(this, $"Error: {res.ErrorMessage}", ToastLength.Long)?.Show();
+                    }
                 }
-                else
+                finally
                 {
-                    Toast.MakeText(this, $"Error: {res.ErrorMessage}", ToastLength.Long)?.Show();
+                    loginBtn.Enabled = true;
+                    loginBtn.Text = "Log In";
                 }
             };
             view.AddView(loginBtn);
 
             pInput.EditorAction += (_, e) =>
+            {
+                if (e.ActionId == global::Android.Views.InputMethods.ImeAction.Done ||
+                    e.ActionId == global::Android.Views.InputMethods.ImeAction.Go ||
+                    (e.Event?.KeyCode == global::Android.Views.Keycode.Enter && e.Event.Action == global::Android.Views.KeyEventActions.Down))
+                {
+                    loginBtn.PerformClick();
+                }
+            };
+
+            tfaInput.EditorAction += (_, e) =>
             {
                 if (e.ActionId == global::Android.Views.InputMethods.ImeAction.Done ||
                     e.ActionId == global::Android.Views.InputMethods.ImeAction.Go ||
@@ -2764,10 +2830,421 @@ public sealed class LauncherActivity : Activity
 
     #endregion
 
-    private void LaunchOfflineSandbox()
+    private OfflineSandboxConnection EnsureLauncherServerBound()
     {
+        var filesDir = FilesDir?.AbsolutePath ?? "/data/data/io.spacestation14.android/files";
+        if (_launcherServerConn == null)
+        {
+            _launcherServerConn = new OfflineSandboxConnection(this, filesDir) { KeepAliveOnStop = true };
+            _launcherServerConn.Start(bindOnly: true);
+        }
+        return _launcherServerConn;
+    }
+
+    private void StartManagedLocalServer(LocalServerConfig cfg)
+    {
+        var filesDir = FilesDir?.AbsolutePath ?? "/data/data/io.spacestation14.android/files";
+        OfflineSandboxConnection.StartForeground(this, cfg);
+        _launcherServerConn?.Stop();
+        _launcherServerConn = new OfflineSandboxConnection(this, filesDir) { KeepAliveOnStop = true };
+        _launcherServerConn.Start(cfg, bindOnly: true);
+    }
+
+    private void StopManagedLocalServer()
+    {
+        if (_launcherServerConn != null)
+        {
+            _launcherServerConn.RequestStopServer();
+            _launcherServerConn.Stop();
+            _launcherServerConn = null;
+        }
+        else
+        {
+            OfflineSandboxConnection.StopForeground(this);
+        }
+    }
+
+    private void ShowSandboxDialog()
+    {
+        var filesDir = FilesDir?.AbsolutePath ?? "/data/data/io.spacestation14.android/files";
+        var cfg = LocalServerConfig.Load(this);
+        var dp = LauncherTheme.Dp;
+
+        var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        body.SetPadding(dp(14), dp(10), dp(14), dp(10));
+
+        var statusCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        statusCard.Background = LauncherTheme.CreateBox(LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
+        statusCard.SetPadding(dp(12), dp(8), dp(12), dp(8));
+        statusCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = dp(8)
+        };
+        var serverStatusTv = LauncherUiHelper.CreateBodyText(this, "Status: Checking...", 12f, LauncherTheme.Foreground);
+        serverStatusTv.Typeface = Typeface.DefaultBold;
+        var lanInfoTv = LauncherUiHelper.CreateBodyText(this, "", 11f, LauncherTheme.SubText);
+        statusCard.AddView(serverStatusTv);
+        statusCard.AddView(lanInfoTv);
+        body.AddView(statusCard);
+
+        // Map selection
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Map", 2, 4));
+        var mapRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = dp(8)
+            }
+        };
+        mapRow.SetGravity(GravityFlags.CenterVertical);
+
+        static string FormatMapLabel(string mapId)
+        {
+            foreach (var (id, label) in LocalServerConfig.BundledMaps)
+            {
+                if (string.Equals(id, mapId, StringComparison.OrdinalIgnoreCase))
+                    return label;
+            }
+            return string.IsNullOrWhiteSpace(mapId) ? "Server / Config Default" : mapId;
+        }
+
+        var mapValueBtn = LauncherUiHelper.CreateButton(
+            this,
+            FormatMapLabel(cfg.MapId),
+            LauncherTheme.InputBackground,
+            LauncherTheme.Foreground,
+            LauncherTheme.ControlMid,
+            12f,
+            false,
+            36,
+            3f);
+        mapValueBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        mapValueBtn.Click += (_, _) =>
+        {
+            ShowSandboxMapPicker(cfg.MapId, selectedId =>
+            {
+                cfg.MapId = selectedId;
+                cfg.Save(this);
+                mapValueBtn.Text = FormatMapLabel(cfg.MapId);
+            });
+        };
+        mapRow.AddView(mapValueBtn);
+        body.AddView(mapRow);
+
+        // Port and LAN row
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Network (LAN / Port)", 2, 4));
+        var netRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = dp(8)
+            }
+        };
+        netRow.SetGravity(GravityFlags.CenterVertical);
+
+        var portInput = LauncherUiHelper.CreateInput(
+            this,
+            "Port (32124)",
+            cfg.Port.ToString(CultureInfo.InvariantCulture),
+            global::Android.Text.InputTypes.ClassNumber,
+            global::Android.Views.InputMethods.ImeAction.Done);
+        portInput.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 0.9f)
+        {
+            RightMargin = dp(8)
+        };
+        netRow.AddView(portInput);
+
+        var lanToggleBtn = LauncherUiHelper.CreateButton(
+            this,
+            cfg.LanEnabled ? "LAN (Wi-Fi): ON" : "LAN (Wi-Fi): OFF",
+            cfg.LanEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
+            Color.White,
+            null,
+            11.5f,
+            true,
+            36,
+            3f);
+        lanToggleBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(36), 1.3f);
+        lanToggleBtn.Click += (_, _) =>
+        {
+            cfg.LanEnabled = !cfg.LanEnabled;
+            cfg.Save(this);
+            lanToggleBtn.Text = cfg.LanEnabled ? "LAN (Wi-Fi): ON" : "LAN (Wi-Fi): OFF";
+            lanToggleBtn.Background = LauncherTheme.CreateBox(cfg.LanEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3f);
+        };
+        netRow.AddView(lanToggleBtn);
+        body.AddView(netRow);
+
+        // Custom Server Folder
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Custom Server Folder (Optional)", 2, 4));
+        var customDirInput = LauncherUiHelper.CreateInput(
+            this,
+            "Leave empty for built-in server, or pick a folder",
+            cfg.CustomServerDir,
+            global::Android.Text.InputTypes.ClassText,
+            global::Android.Views.InputMethods.ImeAction.Done);
+        customDirInput.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = dp(6)
+        };
+        _sandboxCustomDirInput = customDirInput;
+        body.AddView(customDirInput);
+
+        var folderBtnRow = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                BottomMargin = dp(4)
+            }
+        };
+        var pickFolderBtn = LauncherUiHelper.CreateButton(this, "Browse Folder", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 32, 3f);
+        pickFolderBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(32), 1f) { RightMargin = dp(6) };
+        pickFolderBtn.Click += (_, _) =>
+        {
+            try
+            {
+                var picker = new Intent(Intent.ActionOpenDocumentTree);
+                picker.AddFlags(ActivityFlags.GrantReadUriPermission);
+                StartActivityForResult(picker, RequestCodePickServerFolder);
+            }
+            catch (Exception ex)
+            {
+                Toast.MakeText(this, $"Folder picker unavailable: {ex.Message}", ToastLength.Short)?.Show();
+            }
+        };
+        folderBtnRow.AddView(pickFolderBtn);
+
+        var clearFolderBtn = LauncherUiHelper.CreateButton(this, "Use Built-in", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, false, 32, 3f);
+        clearFolderBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(32), 1f);
+        clearFolderBtn.Click += (_, _) =>
+        {
+            customDirInput.Text = string.Empty;
+            cfg.CustomServerDir = string.Empty;
+            cfg.Save(this);
+            if (_sandboxFolderStatusText != null)
+                _sandboxFolderStatusText.Text = "Using built-in RobustToolbox 298.0.0 server.";
+        };
+        folderBtnRow.AddView(clearFolderBtn);
+        body.AddView(folderBtnRow);
+
+        var folderHintTv = LauncherUiHelper.CreateBodyText(
+            this,
+            string.IsNullOrWhiteSpace(cfg.CustomServerDir)
+                ? "Supports folder with Resources/, resources.zip, server.toml, or Content.Server.dll."
+                : $"Active custom folder: {cfg.CustomServerDir}",
+            10.5f,
+            LauncherTheme.SubText);
+        _sandboxFolderStatusText = folderHintTv;
+        body.AddView(folderHintTv);
+
+        LocalServerConfig ReadUiConfig()
+        {
+            if (int.TryParse(portInput.Text?.Trim(), out var parsedPort) && parsedPort is >= 1024 and <= 65535)
+                cfg.Port = parsedPort;
+            else
+                cfg.Port = 32124;
+
+            cfg.CustomServerDir = customDirInput.Text?.Trim() ?? string.Empty;
+            cfg.Save(this);
+            return cfg;
+        }
+
+        var actions = new List<LauncherUiHelper.ModalAction>
+        {
+            new("Start & Play", LauncherTheme.ControlHigh, Color.White, d =>
+            {
+                var currentCfg = ReadUiConfig();
+                if (!LocalServerConfig.IsServerRunning(this, filesDir))
+                    StartManagedLocalServer(currentCfg);
+                d.Dismiss();
+                LaunchOfflineSandbox(currentCfg, keepAlive: true);
+            }, 1.25f),
+            new("Start / Stop", LauncherTheme.ControlMid, Color.White, d =>
+            {
+                var currentCfg = ReadUiConfig();
+                if (LocalServerConfig.IsServerRunning(this, filesDir))
+                {
+                    StopManagedLocalServer();
+                }
+                else
+                {
+                    StartManagedLocalServer(currentCfg);
+                }
+            }, 1f),
+            new("Console", LauncherTheme.ControlMid, LauncherTheme.NanoGold, d =>
+            {
+                var conn = EnsureLauncherServerBound();
+                ServerConsoleDialogHelper.Show(
+                    this,
+                    filesDir,
+                    cmd => conn.SendCommand(cmd),
+                    StopManagedLocalServer);
+            }, 0.9f)
+        };
+
+        var modal = LauncherUiHelper.CreateThemedModal(
+            this,
+            "Offline Sandbox & Local Server",
+            body,
+            actions,
+            cancelable: true,
+            widthFraction: 0.90f,
+            maxWidthDp: 760,
+            wrapBodyInScroll: true);
+
+        var handler = new Handler(Looper.MainLooper!);
+        var closed = false;
+        Action? refresh = null;
+        refresh = () =>
+        {
+            if (closed || _isDestroyed)
+                return;
+
+            var running = LocalServerConfig.TryGetServerStatus(this, filesDir, out var state, out _, out var activePort, out var activeLan);
+            if (running)
+            {
+                serverStatusTv.Text = state == "ready"
+                    ? $"Status: Running ({(activeLan ? "LAN" : "Local")} • :{activePort})"
+                    : $"Status: Starting server on :{activePort}...";
+                serverStatusTv.SetTextColor(state == "ready" ? LauncherTheme.SuccessText : LauncherTheme.NanoGold);
+                if (activeLan)
+                {
+                    var ips = LocalServerConfig.GetLocalIpv4Addresses();
+                    lanInfoTv.Text = ips.Count > 0
+                        ? $"Connect from LAN: {string.Join(", ", ips.Select(ip => $"{ip}:{activePort}"))}"
+                        : $"Listening on 0.0.0.0:{activePort} (check Wi-Fi connection)";
+                }
+                else
+                {
+                    lanInfoTv.Text = $"Local loopback only: 127.0.0.1:{activePort}";
+                }
+            }
+            else
+            {
+                serverStatusTv.Text = "Status: Stopped";
+                serverStatusTv.SetTextColor(LauncherTheme.SubText);
+                var ips = LocalServerConfig.GetLocalIpv4Addresses();
+                lanInfoTv.Text = ips.Count > 0
+                    ? $"Device LAN IP: {string.Join(", ", ips)}"
+                    : "Tap Start & Play to launch game, or Start Server to host.";
+            }
+
+            handler.PostDelayed(refresh!, 500);
+        };
+
+        modal.DismissEvent += (_, _) =>
+        {
+            closed = true;
+            handler.RemoveCallbacksAndMessages(null);
+            _sandboxCustomDirInput = null;
+            _sandboxFolderStatusText = null;
+        };
+
+        refresh();
+    }
+
+    private void ShowSandboxMapPicker(string currentMapId, Action<string> onSelected)
+    {
+        var dp = LauncherTheme.Dp;
+        var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        list.SetPadding(dp(12), dp(8), dp(12), dp(8));
+
+        Dialog? pickerDialog = null;
+        foreach (var (id, label) in LocalServerConfig.BundledMaps)
+        {
+            var isCurrent = string.Equals(id, currentMapId, StringComparison.OrdinalIgnoreCase);
+            var btn = LauncherUiHelper.CreateButton(
+                this,
+                isCurrent ? $"✓ {label}" : label,
+                isCurrent ? LauncherTheme.ControlHigh : LauncherTheme.CardBackground,
+                Color.White,
+                LauncherTheme.Separator,
+                12f,
+                isCurrent,
+                36,
+                3f);
+            btn.Gravity = GravityFlags.Left | GravityFlags.CenterVertical;
+            btn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, dp(36))
+            {
+                BottomMargin = dp(4)
+            };
+            btn.Click += (_, _) =>
+            {
+                onSelected(id);
+                pickerDialog?.Dismiss();
+            };
+            list.AddView(btn);
+        }
+
+        pickerDialog = LauncherUiHelper.CreateThemedModal(
+            this,
+            "Select Sandbox Map",
+            list,
+            [new LauncherUiHelper.ModalAction("Cancel", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss())],
+            cancelable: true,
+            widthFraction: 0.72f,
+            maxWidthDp: 520,
+            wrapBodyInScroll: true,
+            heightFraction: 0.80f);
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != RequestCodePickServerFolder || resultCode != Result.Ok || data?.Data == null)
+            return;
+
+        var treeUri = data.Data;
+        var filesDir = FilesDir?.AbsolutePath;
+        if (string.IsNullOrEmpty(filesDir))
+            return;
+
+        var importDir = LocalServerConfig.GetCustomServerImportDir(filesDir);
+        if (_sandboxFolderStatusText != null)
+            _sandboxFolderStatusText.Text = "Importing folder into app storage...";
+
+        Task.Run(() =>
+        {
+            try
+            {
+                var count = LocalServerConfig.ImportSafTree(this, treeUri, importDir);
+                RunOnUiThread(() =>
+                {
+                    if (_sandboxCustomDirInput != null)
+                        _sandboxCustomDirInput.Text = importDir;
+                    var cfg = LocalServerConfig.Load(this);
+                    cfg.CustomServerDir = importDir;
+                    cfg.Save(this);
+                    if (_sandboxFolderStatusText != null)
+                        _sandboxFolderStatusText.Text = $"Imported {count} files to {importDir}";
+                    Toast.MakeText(this, $"Imported {count} files", ToastLength.Short)?.Show();
+                });
+            }
+            catch (Exception ex)
+            {
+                RunOnUiThread(() =>
+                {
+                    if (_sandboxFolderStatusText != null)
+                        _sandboxFolderStatusText.Text = $"Import failed: {ex.Message}";
+                    Toast.MakeText(this, $"Import failed: {ex.Message}", ToastLength.Long)?.Show();
+                });
+            }
+        });
+    }
+
+    private void LaunchOfflineSandbox(LocalServerConfig? cfg = null, bool keepAlive = false)
+    {
+        cfg ??= LocalServerConfig.Load(this);
         var intent = new Intent(this, typeof(MainActivity));
         intent.PutExtra(OfflineSandboxService.LaunchExtra, true);
+        intent.PutExtra(OfflineSandboxService.KeepAliveExtra, keepAlive);
+        intent.PutExtra(OfflineSandboxService.MapExtra, cfg.MapId ?? string.Empty);
+        intent.PutExtra(OfflineSandboxService.PortExtra, cfg.Port);
+        intent.PutExtra(OfflineSandboxService.LanExtra, cfg.LanEnabled);
+        intent.PutExtra(OfflineSandboxService.CustomDirExtra, cfg.CustomServerDir ?? string.Empty);
         var prefs = GetSharedPreferences("ss14_mobile_config", FileCreationMode.Private);
         if (prefs != null)
         {
@@ -2810,7 +3287,7 @@ public sealed class LauncherActivity : Activity
         catch {}
     }
 
-    public const string CurrentAppVersion = "v1.4.0";
+    public const string CurrentAppVersion = "v1.4.1";
 
 
     public string GetCurrentAppVersion()
