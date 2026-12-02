@@ -125,6 +125,13 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="('%(FileName)' == 'libsodium' or '%(FileName)' == 'libzstd' or '%(FileName)' == 'libopenal' or '%(FileName)' == 'libfreetype' or '%(FileName)' == 'libSDL3' or '%(FileName)' == 'SDL3') and !$([System.String]::new('%(FullPath)').Contains('Content.Android'))" />
     </ItemGroup>
   </Target>
+  <Target Name="FilterSatellitesBeforeCompression" BeforeTargets="_CollectAssembliesToCompress">
+    <ItemGroup>
+      <_AndroidResolvedSatellitePaths Remove="@(_AndroidResolvedSatellitePaths)" />
+      <_ShrunkUserAssemblies Remove="@(_ShrunkUserAssemblies)" Condition="$([System.String]::new('%(FullPath)').Contains('.resources.'))" />
+      <_ShrunkFrameworkAssemblies Remove="@(_ShrunkFrameworkAssemblies)" Condition="$([System.String]::new('%(FullPath)').Contains('.resources.'))" />
+    </ItemGroup>
+  </Target>
   <Target Name="FilterSatelliteAssemblies" BeforeTargets="_BuildApkEmbed;_CreateAssemblyStore;_BuildApk;CreateAssemblyStore;WrapAssembliesAsSharedLibraries">
     <ItemGroup>
       <_BuildApkResolvedUserAssemblies Remove="@(_BuildApkResolvedUserAssemblies)" Condition="$([System.String]::new('%(FullPath)').Contains('.resources.'))" />
