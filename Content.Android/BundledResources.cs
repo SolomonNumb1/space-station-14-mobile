@@ -7,7 +7,12 @@ internal static class BundledResources
 {
     public static void EnsurePresent(Context context, string directory)
     {
-        var version = context.PackageManager!.GetPackageInfo(context.PackageName!, 0)!.VersionName ?? string.Empty;
+        var pkg = context.PackageManager!.GetPackageInfo(context.PackageName!, 0)!;
+        var apkPath = context.ApplicationInfo?.SourceDir;
+        var apkInfo = !string.IsNullOrEmpty(apkPath) && File.Exists(apkPath) ? new FileInfo(apkPath) : null;
+        var version = apkInfo != null
+            ? $"{pkg.VersionName}|{pkg.LastUpdateTime}|{apkInfo.Length}|{apkInfo.LastWriteTimeUtc.Ticks}"
+            : (pkg.VersionName ?? string.Empty);
         EnsureAsset(context, directory, "resources.zip", "resources.version", version);
         EnsureAsset(context, directory, "client_assemblies.zip", "client_assemblies.version", version);
     }

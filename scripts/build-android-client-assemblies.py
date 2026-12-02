@@ -6,7 +6,14 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 root = Path(__file__).resolve().parents[1]
-bin_dir = root / "space-station-14" / "bin" / "Content.Client"
+env_bin = os.environ.get("SS14_ACZ_CLIENT_BIN")
+clean_work_bin = root.parent / "release-1.4.1-work" / "clean-acz-src" / "bin" / "Content.Client"
+if env_bin:
+    bin_dir = Path(env_bin)
+elif (clean_work_bin / "Content.Client.dll").is_file():
+    bin_dir = clean_work_bin
+else:
+    bin_dir = root / "space-station-14" / "bin" / "Content.Client"
 destination = Path(sys.argv[1])
 required = ("Content.Shared.Database.dll", "Content.Shared.dll", "Content.Client.dll")
 
