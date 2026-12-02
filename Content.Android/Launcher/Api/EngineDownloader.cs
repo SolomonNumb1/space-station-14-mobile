@@ -42,7 +42,7 @@ public sealed class EngineDownloader
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.0");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.1");
     }
 
     public static string GetEngineCacheDir(string? filesDir)

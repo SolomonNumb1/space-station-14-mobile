@@ -2767,6 +2767,7 @@ public sealed class LauncherActivity : Activity
     private void LaunchOfflineSandbox()
     {
         var intent = new Intent(this, typeof(MainActivity));
+        intent.PutExtra(OfflineSandboxService.LaunchExtra, true);
         var prefs = GetSharedPreferences("ss14_mobile_config", FileCreationMode.Private);
         if (prefs != null)
         {

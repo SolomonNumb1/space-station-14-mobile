@@ -41,6 +41,7 @@ namespace Content.Android
     public class MainActivity : SDLActivity, global::Android.Hardware.Input.InputManager.IInputDeviceListener
     {
         public static MainActivity? Instance { get; private set; }
+        private OfflineSandboxConnection? _offlineSandbox;
 
         public MainActivity()
         {
@@ -511,18 +512,10 @@ namespace Content.Android
         public static readonly System.Collections.Generic.Dictionary<string, string> LaunchBuildCVars = new();
         public static readonly System.Collections.Generic.Dictionary<string, string> LaunchCVars = new();
 
-        private static readonly string[] EngineResourceNames = typeof(MainActivity).Assembly.GetManifestResourceNames();
-
         public static string? BundledEngineVersion { get; } = Array.Find(
             typeof(MainActivity).Assembly.GetCustomAttributes(typeof(AssemblyMetadataAttribute), false)
                 .OfType<AssemblyMetadataAttribute>().ToArray(),
             a => a.Key == "BundledEngineVersion")?.Value;
-
-        private static string? FindEngineResource(string packageId)
-        {
-            return Array.Find(EngineResourceNames,
-                name => name.EndsWith($".Robust.Android.{packageId}.zip", StringComparison.OrdinalIgnoreCase));
-        }
 
         private static string? FindCachedEngineZip(string? filesDir, string packageId)
         {
@@ -574,7 +567,7 @@ namespace Content.Android
             {
                 var forkPackage = $"{engineVersion}.{forkId}";
                 if (IsEnginePackageId(forkPackage) &&
-                    (FindCachedEngineZip(filesDir, forkPackage) != null || FindEngineResource(forkPackage) != null))
+                    FindCachedEngineZip(filesDir, forkPackage) != null)
                 {
                     packageId = forkPackage;
                     return true;
@@ -582,7 +575,7 @@ namespace Content.Android
             }
 
             if (IsEnginePackageId(engineVersion) &&
-                (FindCachedEngineZip(filesDir, engineVersion) != null || FindEngineResource(engineVersion) != null))
+                FindCachedEngineZip(filesDir, engineVersion) != null)
             {
                 packageId = engineVersion;
                 return true;
@@ -664,10 +657,7 @@ namespace Content.Android
             if (cachedZip != null)
                 return File.OpenRead(cachedZip);
 
-            var resourceName = FindEngineResource(cluster)
-                ?? throw new InvalidOperationException($"Engine archive '{cluster}' is missing.");
-            return typeof(MainActivity).Assembly.GetManifestResourceStream(resourceName)
-                ?? throw new InvalidOperationException($"Cannot open embedded engine '{cluster}'.");
+            throw new InvalidOperationException($"Engine archive '{cluster}' is missing.");
         }
 
 #if ENGINE_SMOKE_TEST
@@ -756,49 +746,6 @@ namespace Content.Android
             JoinTestTrace.Record("engine", forceFallback ? "bundled-fallback" : "bundled");
             global::Android.Util.Log.Info("SS14_LOG", $"[DynamicEngine] Using bundled APK engine ({BundledEngineVersion ?? "unknown"}) for version '{engineVersion ?? "bundled"}'");
             return (Assembly.Load("Robust.Shared"), Assembly.Load("Robust.Client"), filesDir);
-        }
-
-        private static void EnsureResourcesExtracted(string? filesDir)
-        {
-            if (string.IsNullOrEmpty(filesDir))
-                filesDir = "/data/data/io.spacestation14.android/files";
-            var zipFile = Path.Combine(filesDir, "resources.zip");
-            var verFile = Path.Combine(filesDir, "resources.version");
-            var currentVer = typeof(MainActivity).Assembly.GetName().Version?.ToString() ?? "1.4.0";
-            try
-            {
-                if (!File.Exists(zipFile) || new FileInfo(zipFile).Length == 0 || !File.Exists(verFile) || File.ReadAllText(verFile).Trim() != currentVer)
-                {
-                    var assembly = typeof(MainActivity).Assembly;
-                    var resourceName = "Content.Android.resources.zip";
-                    var names = assembly.GetManifestResourceNames();
-                    foreach (var name in names)
-                    {
-                        if (name.EndsWith("resources.zip"))
-                        {
-                            resourceName = name;
-                            break;
-                        }
-                    }
-                    using var inStream = assembly.GetManifestResourceStream(resourceName);
-                    if (inStream != null)
-                    {
-                        Directory.CreateDirectory(filesDir);
-                        var tempFile = zipFile + ".tmp";
-                        using (var outStream = File.Create(tempFile))
-                        {
-                            inStream.CopyTo(outStream);
-                        }
-                        File.Move(tempFile, zipFile, true);
-                        File.WriteAllText(verFile, currentVer);
-                        global::Android.Util.Log.Info("SS14_LOG", $"Extracted fresh resources.zip ({new FileInfo(zipFile).Length} bytes) for version {currentVer}");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                global::Android.Util.Log.Error("SS14_LOG", $"Failed to ensure resources extracted: {ex}");
-            }
         }
 
         private static unsafe void DisableMonoBranchOptimization()
@@ -892,13 +839,10 @@ namespace Content.Android
                 LogCrash("OnCreateLoadAssemblies", ex);
             }
 
-            try
+            if (Intent?.GetBooleanExtra(OfflineSandboxService.LaunchExtra, false) == true)
             {
-                EnsureResourcesExtracted(FilesDir?.AbsolutePath);
-            }
-            catch (Exception ex)
-            {
-                LogCrash("OnCreateExtractResources", ex);
+                _offlineSandbox = new OfflineSandboxConnection(this, FilesDir!.AbsolutePath);
+                _offlineSandbox.Start();
             }
             base.OnCreate(savedInstanceState);
             Instance = this;
@@ -1056,6 +1000,7 @@ namespace Content.Android
 
         protected override void OnDestroy()
         {
+            _offlineSandbox?.Stop();
             try
             {
                 var im = (global::Android.Hardware.Input.InputManager?)GetSystemService(InputService);
@@ -1400,7 +1345,7 @@ namespace Content.Android
             JoinTestTrace.Start();
             try
             {
-                var filesDir = "/data/data/io.spacestation14.android/files";
+                var filesDir = FilesDir!.AbsolutePath;
                 try
                 {
                     var logWriter = new AndroidLogcatWriter("SS14_LOG", Path.Combine(filesDir, "game.log"));
@@ -1413,7 +1358,22 @@ namespace Content.Android
                     global::Android.Util.Log.Error("SS14_LOG", $"Failed to redirect console: {ex}");
                 }
 
-                var (robustShared, robustClient, resourceDir) = LoadEngineAssemblies(filesDir, LaunchEngineVersion, LaunchBuildCVars.GetValueOrDefault("fork_id"), LaunchForceFallbackEngine);
+                var offline = _offlineSandbox != null;
+                if (offline && !_offlineSandbox!.WaitForServer())
+                {
+                    RunOnUiThread(() =>
+                    {
+                        global::Android.Widget.Toast.MakeText(this, "Offline Sandbox could not start.",
+                            global::Android.Widget.ToastLength.Long)?.Show();
+                        Finish();
+                    });
+                    return;
+                }
+
+                BundledResources.EnsurePresent(this, filesDir);
+                var (robustShared, robustClient, resourceDir) = offline
+                    ? LoadEngineAssemblies(filesDir, null, null)
+                    : LoadEngineAssemblies(filesDir, LaunchEngineVersion, LaunchBuildCVars.GetValueOrDefault("fork_id"), LaunchForceFallbackEngine);
                 using var reflectionContext = AssemblyLoadContext.EnterContextualReflection(robustClient);
                 if (robustShared == null) throw new Exception("robustShared assembly is null");
                 if (robustClient == null) throw new Exception("robustClient assembly is null");
@@ -1431,9 +1391,9 @@ namespace Content.Android
                     resourcesPathField.SetValue(null, resourceDir);
                 }
 
-                var mountZip = LaunchMountZip;
-                var connectAddr = LaunchConnectAddress;
-                var ss14Addr = LaunchSs14Address;
+                var mountZip = offline ? null : LaunchMountZip;
+                var connectAddr = offline ? $"127.0.0.1:{OfflineSandboxService.Port}" : LaunchConnectAddress;
+                var ss14Addr = offline ? null : LaunchSs14Address;
                 var rawServerKey = !string.IsNullOrWhiteSpace(ss14Addr) ? ss14Addr : connectAddr;
                 if (!string.IsNullOrWhiteSpace(rawServerKey))
                 {
@@ -1443,13 +1403,13 @@ namespace Content.Android
                 {
                     AppDomain.CurrentDomain.SetData("SS14_SERVER_MOBILE_LAYOUT", LaunchServerMobileLayout);
                 }
-                var username = LaunchUsername;
-                var token = LaunchToken;
-                var userId = LaunchUserId;
-                var pubKey = LaunchPubKey;
+                var username = offline ? "Sandbox" : LaunchUsername;
+                var token = offline ? null : LaunchToken;
+                var userId = offline ? null : LaunchUserId;
+                var pubKey = offline ? null : LaunchPubKey;
 
                 var authPath = Path.Combine(filesDir, "auth.json");
-                if (File.Exists(authPath))
+                if (!offline && File.Exists(authPath))
                 {
                     try
                     {
@@ -1541,7 +1501,8 @@ namespace Content.Android
                         args.Add("--ss14-address");
                         args.Add(ss14Addr);
                     }
-                    args.Add("--launcher");
+                    if (!offline)
+                        args.Add("--launcher");
                     if (!string.IsNullOrEmpty(username))
                     {
                         args.Add("--username");

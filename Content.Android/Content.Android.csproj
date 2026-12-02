@@ -7,8 +7,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>io.spacestation14.android</ApplicationId>
-    <ApplicationVersion>34</ApplicationVersion>
-    <ApplicationDisplayVersion>1.4.0</ApplicationDisplayVersion>
+    <ApplicationVersion>35</ApplicationVersion>
+    <ApplicationDisplayVersion>1.4.1</ApplicationDisplayVersion>
+    <Version>$(ApplicationDisplayVersion)</Version>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
 
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>NU1701;CA1416</NoWarn>
@@ -25,7 +27,8 @@
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('D:\Android\Sdk')">D:\Android\Sdk</AndroidSdkDirectory>
     <AndroidNdkDirectory Condition="'$(AndroidNdkDirectory)' == '' and Exists('D:\Android\Sdk\ndk\26.1.10909125')">D:\Android\Sdk\ndk\26.1.10909125</AndroidNdkDirectory>
     <DefineConstants Condition="'$(EngineSmokeTest)' == 'true'">$(DefineConstants);ENGINE_SMOKE_TEST</DefineConstants>
-    <AndroidEnginePackagesDirectory Condition="'$(AndroidEnginePackagesDirectory)' == ''">$(MSBuildProjectDirectory)/EnginePackages</AndroidEnginePackagesDirectory>
+    <PythonCommand Condition="'$(PythonCommand)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">py -3</PythonCommand>
+    <PythonCommand Condition="'$(PythonCommand)' == ''">python3</PythonCommand>
     <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('C:\Program Files\Java\jdk-21.0.10')">C:\Program Files\Java\jdk-21.0.10</JavaSdkDirectory>
   </PropertyGroup>
 
@@ -36,6 +39,7 @@
     <ProjectReference Include="../space-station-14/Content.Shared/Content.Shared.csproj">
       <ExcludeAssets>native</ExcludeAssets>
     </ProjectReference>
+    <ProjectReference Include="../space-station-14/Content.Server/Content.Server.csproj" />
     <ProjectReference Include="../space-station-14/RobustToolbox/Robust.Client/Robust.Client.csproj">
       <ExcludeAssets>native</ExcludeAssets>
     </ProjectReference>
@@ -73,6 +77,7 @@
     <PackageReference Include="libsodium" Version="1.0.20.1">
       <ExcludeAssets>native</ExcludeAssets>
     </PackageReference>
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.2" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -94,12 +99,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="resources.zip" />
     <EmbeddedResource Include="logo-long.png" />
-    <EmbeddedResource Include="$(AndroidEnginePackagesDirectory)/Robust.Android.*.zip" Condition="Exists('$(AndroidEnginePackagesDirectory)')">
-      <LogicalName>Content.Android.%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
+    <AndroidAsset Include="$(BaseIntermediateOutputPath)mobile-assets/resources.zip" Link="resources.zip" />
   </ItemGroup>
+
+  <Target Name="BuildAndroidResourcePack" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="$(PythonCommand) &quot;$(MSBuildProjectDirectory)/../scripts/build-android-resources.py&quot; &quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)mobile-assets/resources.zip&quot;" />
+  </Target>
 
   <ItemGroup>
     <AndroidEnvironment Include="environment.txt" />

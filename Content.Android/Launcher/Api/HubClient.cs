@@ -32,7 +32,7 @@ public sealed class HubClient
         {
             Timeout = TimeSpan.FromSeconds(25)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.1");
         return client;
     }
 

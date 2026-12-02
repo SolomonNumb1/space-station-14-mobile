@@ -21,7 +21,8 @@ Android port of [Space Station 14](https://github.com/space-wizards/space-statio
 - **Cache & Diagnostics:** Automatic cleanup of outdated server builds, in-app log viewer, and crash reporter.
 
 ## Server Compatibility & Custom Controls
-- Supports bundled RobustToolbox `v297.0.0` out of the box plus **66+ pre-built Android engine releases** (`264.x` through `297.x`, including Marine/RMC variants) fetched automatically from [`SolomonNumb1/RobustToolbox`](https://github.com/SolomonNumb1/RobustToolbox/releases/tag/android-engines).
+- Bundles RobustToolbox `v298.0.0`. The **Offline Sandbox** starts a local game of Sandbox on Test Station without an account or internet access.
+- Servers using other engine versions use Android packages fetched automatically from [`SolomonNumb1/RobustToolbox`](https://github.com/SolomonNumb1/RobustToolbox/releases/tag/android-engines).
 - Supports both ACZ and external CDN content hosting (`manifest_url` / `zstd` streaming and direct `.zip` with HTTP `Range` resume).
 - Fork & server maintainers can customize mobile touch layouts and verify `/info` compatibility using [Server Integration & Custom Mobile Controls](docs/SERVER_INTEGRATION.md).
 - Tested server status and pre-release hub sweep notes are listed in [Tested Servers & Compatibility](docs/TESTED_SERVERS.md).
@@ -60,7 +61,7 @@ Open **Controls & Settings** from the launcher footer:
 - `docs/` - Documentation ([`SERVER_INTEGRATION.md`](docs/SERVER_INTEGRATION.md), [`TESTED_SERVERS.md`](docs/TESTED_SERVERS.md), [`LEGAL.md`](docs/LEGAL.md))
 
 ## Building
-Built via GitHub Actions ([`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)).
+Built via GitHub Actions ([`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)). The APK build uses Python 3 to package the resources from the pinned Space Station 14 and RobustToolbox sources.
 
 ## Credits
 - Initial port, native builds, multi-engine support & launcher: **[SolomonNumb1](https://github.com/SolomonNumb1)**

@@ -1,9 +1,3 @@
-diff --git a/Lidgren.Network/Lidgren.Network b/Lidgren.Network/Lidgren.Network
---- a/Lidgren.Network/Lidgren.Network
-+++ b/Lidgren.Network/Lidgren.Network
-@@ -1 +1 @@
--Subproject commit 4a111ba2e392bc0adcf2b724999c40cbbaae4662
-+Subproject commit 4a111ba2e392bc0adcf2b724999c40cbbaae4662-dirty
 diff --git a/MSBuild/Robust.DefineConstants.targets b/MSBuild/Robust.DefineConstants.targets
 index f67e982e5..46cb74941 100644
 --- a/MSBuild/Robust.DefineConstants.targets
@@ -2577,10 +2571,10 @@ index 7aff69015..5bafdfc23 100644
              OnTextTyped?.Invoke(args);
          }
 diff --git a/Robust.Client/UserInterface/Controls/OutputPanel.cs b/Robust.Client/UserInterface/Controls/OutputPanel.cs
-index 2ea5853fc..bda3f02ab 100644
+index 30dc8e7cf..53740f5b7 100644
 --- a/Robust.Client/UserInterface/Controls/OutputPanel.cs
 +++ b/Robust.Client/UserInterface/Controls/OutputPanel.cs
-@@ -261,6 +261,12 @@ namespace Robust.Client.UserInterface.Controls
+@@ -269,6 +269,12 @@ namespace Robust.Client.UserInterface.Controls
              _scrollBar.ValueTarget -= _getScrollSpeed() * args.Delta.Y;
          }
  
@@ -5578,6 +5572,55 @@ index f0ef49699..0f2c86d3a 100644
  #if MACOS
              OpenALLibraryNameContainer.OverridePath = "libopenal.1.dylib";
  #endif
+diff --git a/Robust.Server/BaseServer.cs b/Robust.Server/BaseServer.cs
+index 06da1b7f8..38ded8f5f 100644
+--- a/Robust.Server/BaseServer.cs
++++ b/Robust.Server/BaseServer.cs
+@@ -333,6 +333,12 @@ namespace Robust.Server
+                 return true;
+             }
+ 
++            if (Options.BundledContentAssemblies is { } assemblies && _modLoader is BaseModLoader baseLoader)
++            {
++                foreach (var assembly in assemblies)
++                    baseLoader.RegisterAlreadyLoadedAssembly(assembly);
++            }
++
+             foreach (var loadedModule in _modLoader.LoadedModules)
+             {
+                 _config.LoadCVarsFromAssembly(loadedModule);
+diff --git a/Robust.Server/Program.cs b/Robust.Server/Program.cs
+index af66f4533..44d3eaf05 100644
+--- a/Robust.Server/Program.cs
++++ b/Robust.Server/Program.cs
+@@ -70,6 +70,7 @@ namespace Robust.Server
+ 
+             string strVersion = Assembly.GetExecutingAssembly().GetName().Version!.ToString();
+             logger.Info("Server Version " + strVersion + " -> Ready");
++            options.OnReady?.Invoke();
+ 
+             server.MainLoop();
+ 
+diff --git a/Robust.Server/ServerOptions.cs b/Robust.Server/ServerOptions.cs
+index b123184b3..ce6896e0c 100644
+--- a/Robust.Server/ServerOptions.cs
++++ b/Robust.Server/ServerOptions.cs
+@@ -1,3 +1,5 @@
++using System;
++using System.Reflection;
+ using Robust.Shared;
+ using Robust.Shared.Utility;
+ 
+@@ -5,6 +7,9 @@ namespace Robust.Server
+ {
+     public sealed class ServerOptions
+     {
++        public Assembly[]? BundledContentAssemblies { get; init; }
++        public Action? OnReady { get; init; }
++
+         /// <summary>
+         ///     Whether content sandboxing will be enabled & enforced.
+         /// </summary>
 diff --git a/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs b/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs
 index ae8177b9b..78d911902 100644
 --- a/Robust.Shared.CompNetworkGenerator/ComponentNetworkGenerator.cs
@@ -6340,10 +6383,10 @@ index 9a9882efe..c7bf71768 100644
          [ViewVariables]
          public bool Initialized => LifeStage >= ComponentLifeStage.Initializing;
 diff --git a/Robust.Shared/GameObjects/ComponentFactory.cs b/Robust.Shared/GameObjects/ComponentFactory.cs
-index 509cf09cd..7289da8df 100644
+index ff9c97f96..5e0732397 100644
 --- a/Robust.Shared/GameObjects/ComponentFactory.cs
 +++ b/Robust.Shared/GameObjects/ComponentFactory.cs
-@@ -484,18 +484,28 @@ namespace Robust.Shared.GameObjects
+@@ -485,18 +485,28 @@ namespace Robust.Shared.GameObjects
              var idxToType = _idxToType.ToDictionary();
              var ignored = _ignored.ToHashSet();
  
@@ -6395,7 +6438,7 @@ index b5d321f0d..23c44d253 100644
      /// Local-space convex polygon vertices.
      /// </summary>
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Common.cs b/Robust.Shared/GameObjects/EntityEventBus.Common.cs
-index 058929c2d..0efb5479a 100644
+index 4e3c678bf..723432eac 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Common.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Common.cs
 @@ -1,4 +1,4 @@
@@ -6404,7 +6447,7 @@ index 058929c2d..0efb5479a 100644
  using System.Collections.Frozen;
  using System.Collections.Generic;
  using System.Runtime.CompilerServices;
-@@ -63,13 +63,13 @@ internal sealed partial class EntityEventBus : IEventBus
+@@ -67,13 +67,13 @@ internal sealed partial class EntityEventBus : IEventBus
      private readonly List<Type> _childrenTypesTemp = [];
  
      [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -6421,26 +6464,26 @@ index 058929c2d..0efb5479a 100644
      }
  
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-index 3cfe17cce..e87cb36a6 100644
+index 493646cc6..5673e90a1 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-@@ -199,7 +199,7 @@ namespace Robust.Shared.GameObjects
+@@ -221,7 +221,7 @@ namespace Robust.Shared.GameObjects
          public void RaiseLocalEvent(EntityUid uid, object args, bool broadcast = false)
          {
              var type = args.GetType();
 -            ref var unitRef = ref Unsafe.As<object, Unit>(ref args);
 +            ref var unitRef = ref ExtractUnitRef(ref args, type);
  
-             RaiseLocalEventCore(uid, ref unitRef, type, broadcast);
+             RaiseLocalEventCore(uid, ref unitRef, _eventData.GetValueOrDefault(type), broadcast);
          }
-@@ -216,7 +216,7 @@ namespace Robust.Shared.GameObjects
+@@ -237,7 +237,7 @@ namespace Robust.Shared.GameObjects
          public void RaiseLocalEvent(EntityUid uid, ref object args, bool broadcast = false)
          {
              var type = args.GetType();
 -            ref var unitRef = ref Unsafe.As<object, Unit>(ref args);
 +            ref var unitRef = ref ExtractUnitRef(ref args, type);
  
-             RaiseLocalEventCore(uid, ref unitRef, type, broadcast);
+             RaiseLocalEventCore(uid, ref unitRef, _eventData.GetValueOrDefault(type), broadcast);
          }
 diff --git a/Robust.Shared/GameObjects/EntityEvents.cs b/Robust.Shared/GameObjects/EntityEvents.cs
 index 6e246f53a..0e987992a 100644
@@ -9639,17 +9682,17 @@ index 1dc2126f0..f761352c4 100644
  
      #endregion
 diff --git a/Robust.Shared/Utility/TypeHelpers.cs b/Robust.Shared/Utility/TypeHelpers.cs
-index 8831e60fa..2b328737c 100644
+index f9d846582..cd21e8e22 100644
 --- a/Robust.Shared/Utility/TypeHelpers.cs
 +++ b/Robust.Shared/Utility/TypeHelpers.cs
 @@ -183,23 +183,53 @@ namespace Robust.Shared.Utility
  
          public static bool HasCustomAttribute<T>(this MemberInfo memberInfo) where T : Attribute
          {
--            return memberInfo.GetCustomAttribute<T>() != null;
+-            return Attribute.IsDefined(memberInfo, typeof(T));
 +            try
 +            {
-+                return memberInfo.GetCustomAttribute<T>() != null;
++                return Attribute.IsDefined(memberInfo, typeof(T));
 +            }
 +            catch (TypeLoadException)
 +            {
@@ -9659,10 +9702,10 @@ index 8831e60fa..2b328737c 100644
  
          public static bool HasCustomAttribute<T>(this ParameterInfo memberInfo) where T : Attribute
          {
--            return memberInfo.GetCustomAttribute<T>() != null;
+-            return Attribute.IsDefined(memberInfo, typeof(T));
 +            try
 +            {
-+                return memberInfo.GetCustomAttribute<T>() != null;
++                return Attribute.IsDefined(memberInfo, typeof(T));
 +            }
 +            catch (TypeLoadException)
 +            {
@@ -9700,24 +9743,3 @@ index 8831e60fa..2b328737c 100644
          }
  
          internal static bool HasParameterlessConstructor(this Type type, BindingFlags flags = BindingFlags.Instance | BindingFlags.Public)
-diff --git a/nuget.config b/nuget.config
-deleted file mode 100644
-index 9e5b0064c..000000000
---- a/nuget.config
-+++ /dev/null
-@@ -1,15 +0,0 @@
--<?xml version="1.0" encoding="utf-8"?>
--<configuration>
--  <packageSources>
--    <add key="nuget" value="https://api.nuget.org/v3/index.json" />
--    <add key="dotnet-eng" value="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/index.json" />
--  </packageSources>
--  <packageSourceMapping>
--    <packageSource key="nuget">
--      <package pattern="*" />
--    </packageSource>
--    <packageSource key="dotnet-eng">
--      <package pattern="Microsoft.DotNet.RemoteExecutor" />
--    </packageSource>
--  </packageSourceMapping>
--</configuration>
