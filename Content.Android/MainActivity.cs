@@ -42,6 +42,7 @@ namespace Content.Android
     {
         public static MainActivity? Instance { get; private set; }
         private OfflineSandboxConnection? _offlineSandbox;
+        private OfflineSandboxConnection? _localConsoleConn;
         private LocalServerConfig? _sandboxConfig;
 
         public MainActivity()
@@ -841,9 +842,14 @@ namespace Content.Android
                 };
                 _offlineSandbox.Start(cfg);
             }
+            else if (FilesDir?.AbsolutePath is { } dir && LocalServerConfig.IsServerRunning(this, dir))
+            {
+                _localConsoleConn = new OfflineSandboxConnection(this, dir) { KeepAliveOnStop = true };
+                _localConsoleConn.Start(bindOnly: true);
+            }
             base.OnCreate(savedInstanceState);
             Instance = this;
-            if (_offlineSandbox != null)
+            if (_offlineSandbox != null || _localConsoleConn != null)
                 AddInGameServerConsoleButton();
             try
             {
@@ -1000,6 +1006,7 @@ namespace Content.Android
         protected override void OnDestroy()
         {
             _offlineSandbox?.Stop();
+            _localConsoleConn?.Stop();
             try
             {
                 var im = (global::Android.Hardware.Input.InputManager?)GetSystemService(InputService);
@@ -1035,13 +1042,14 @@ namespace Content.Android
                 btn.Focusable = false;
                 btn.Click += (_, _) =>
                 {
-                    if (_offlineSandbox == null)
+                    var conn = _offlineSandbox ?? _localConsoleConn;
+                    if (conn == null)
                         return;
 
                     ServerConsoleDialogHelper.Show(
                         this,
                         filesDir,
-                        cmd => _offlineSandbox.SendCommand(cmd));
+                        cmd => conn.SendCommand(cmd));
                 };
 
                 var host = new global::Android.Widget.FrameLayout(this) { Focusable = false };

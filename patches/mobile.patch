@@ -5573,7 +5573,7 @@ index f0ef49699..0f2c86d3a 100644
              OpenALLibraryNameContainer.OverridePath = "libopenal.1.dylib";
  #endif
 diff --git a/Robust.Server/BaseServer.cs b/Robust.Server/BaseServer.cs
-index 06da1b7f8..38ded8f5f 100644
+index 06da1b7f8..fa88e732a 100644
 --- a/Robust.Server/BaseServer.cs
 +++ b/Robust.Server/BaseServer.cs
 @@ -333,6 +333,12 @@ namespace Robust.Server
@@ -5589,6 +5589,18 @@ index 06da1b7f8..38ded8f5f 100644
              foreach (var loadedModule in _modLoader.LoadedModules)
              {
                  _config.LoadCVarsFromAssembly(loadedModule);
+@@ -417,6 +423,11 @@ namespace Robust.Server
+ 
+             _modLoader.BroadcastRunLevel(ModRunLevel.PostInit);
+ 
++            if (options.MagicAczProvider != null)
++            {
++                _statusHost.SetMagicAczProvider(options.MagicAczProvider);
++            }
++
+             _statusHost.Start();
+             _hubManager.Start();
+ 
 diff --git a/Robust.Server/Console/SystemConsoleManager.cs b/Robust.Server/Console/SystemConsoleManager.cs
 index 21db91ebd..280e19ded 100644
 --- a/Robust.Server/Console/SystemConsoleManager.cs
@@ -5665,7 +5677,7 @@ index af66f4533..b4893b647 100644
              server.MainLoop();
  
 diff --git a/Robust.Server/ServerOptions.cs b/Robust.Server/ServerOptions.cs
-index b123184b3..0e98663fc 100644
+index b123184b3..c4a80ddc5 100644
 --- a/Robust.Server/ServerOptions.cs
 +++ b/Robust.Server/ServerOptions.cs
 @@ -1,3 +1,5 @@
@@ -5674,13 +5686,14 @@ index b123184b3..0e98663fc 100644
  using Robust.Shared;
  using Robust.Shared.Utility;
  
-@@ -5,6 +7,10 @@ namespace Robust.Server
+@@ -5,6 +7,11 @@ namespace Robust.Server
  {
      public sealed class ServerOptions
      {
 +        public Assembly[]? BundledContentAssemblies { get; init; }
 +        public Action? OnReady { get; init; }
 +        public Action<Action<string>>? OnCommandExecutorReady { get; init; }
++        public Robust.Server.ServerStatus.IMagicAczProvider? MagicAczProvider { get; init; }
 +
          /// <summary>
          ///     Whether content sandboxing will be enabled & enforced.

@@ -342,13 +342,14 @@ public sealed class OfflineSandboxService : Service
             serverAssemblies ??= [Assembly.Load("Content.Shared"), Assembly.Load("Content.Server")];
 
             var bindAddress = cfg.LanEnabled ? "0.0.0.0" : "127.0.0.1";
+            var statusBind = cfg.LanEnabled ? $"*:{cfg.Port}" : $"127.0.0.1:{cfg.Port}";
             args.AddRange([
                 "--cvar", $"net.bindto={bindAddress}",
                 "--cvar", $"net.port={cfg.Port}",
                 "--cvar", "auth.mode=2",
                 "--cvar", "hub.advertise=false",
-                "--cvar", $"status.enabled={(cfg.LanEnabled ? "true" : "false")}",
-                "--cvar", $"status.bind=*:{cfg.Port}",
+                "--cvar", "status.enabled=true",
+                "--cvar", $"status.bind={statusBind}",
                 "--cvar", "game.defaultpreset=sandbox",
                 "--cvar", "game.map_rotation=false",
                 "--cvar", "game.lobbyenabled=false",
@@ -356,6 +357,13 @@ public sealed class OfflineSandboxService : Service
                 "--cvar", "game.role_loadout_timers=false",
                 "--cvar", "log.enabled=false"
             ]);
+
+            if (!HasConfigKey(configPath, "engine_version"))
+            {
+                var bundledEngine = MainActivity.BundledEngineVersion ?? "298.0.0";
+                args.Add("--cvar");
+                args.Add($"build.engine_version={bundledEngine}");
+            }
 
             if (!string.IsNullOrWhiteSpace(cfg.MapId))
             {
@@ -366,6 +374,7 @@ public sealed class OfflineSandboxService : Service
             ContentStart.StartLibrary(args.ToArray(), new ServerOptions
             {
                 BundledContentAssemblies = serverAssemblies,
+                MagicAczProvider = new AndroidMagicAczProvider(directory, customDir),
                 OnCommandExecutorReady = executor => _commandExecutor = executor,
                 OnReady = () =>
                 {
@@ -394,6 +403,31 @@ public sealed class OfflineSandboxService : Service
                     File.WriteAllText(resultPath, "failed");
             }
         }
+    }
+
+    private static bool HasConfigKey(string configPath, string key)
+    {
+        if (!File.Exists(configPath))
+            return false;
+
+        try
+        {
+            foreach (var rawLine in File.ReadLines(configPath))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith('#'))
+                    continue;
+                if (line.StartsWith(key + " ", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+        }
+        return false;
     }
 
     private Assembly[]? TryLoadCustomServerAssemblies(string customDir)

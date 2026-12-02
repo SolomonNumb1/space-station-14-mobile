@@ -107,10 +107,15 @@
   <ItemGroup>
     <EmbeddedResource Include="logo-long.png" />
     <AndroidAsset Include="$(BaseIntermediateOutputPath)mobile-assets/resources.zip" Link="resources.zip" />
+    <AndroidAsset Include="$(BaseIntermediateOutputPath)mobile-assets/client_assemblies.zip" Link="client_assemblies.zip" />
   </ItemGroup>
 
   <Target Name="BuildAndroidResourcePack" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Command="$(PythonCommand) &quot;$(MSBuildProjectDirectory)/../scripts/build-android-resources.py&quot; &quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)mobile-assets/resources.zip&quot;" />
+  </Target>
+
+  <Target Name="BuildAndroidClientAssembliesPack" AfterTargets="ResolveProjectReferences" BeforeTargets="UpdateAndroidAssets" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="$(PythonCommand) &quot;$(MSBuildProjectDirectory)/../scripts/build-android-client-assemblies.py&quot; &quot;$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)mobile-assets/client_assemblies.zip&quot;" />
   </Target>
 
   <ItemGroup>

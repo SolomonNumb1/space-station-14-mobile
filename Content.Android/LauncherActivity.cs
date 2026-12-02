@@ -3060,7 +3060,14 @@ public sealed class LauncherActivity : Activity
                 if (!LocalServerConfig.IsServerRunning(this, filesDir))
                     StartManagedLocalServer(currentCfg);
                 d.Dismiss();
-                LaunchOfflineSandbox(currentCfg, keepAlive: true);
+                if (AndroidMagicAczProvider.HasCustomClientAssemblies(currentCfg.CustomServerDir))
+                {
+                    _ = PlayLocalServerViaLauncherAsync(currentCfg);
+                }
+                else
+                {
+                    LaunchOfflineSandbox(currentCfg, keepAlive: true);
+                }
             }, 1.25f),
             new("Start / Stop", LauncherTheme.ControlMid, Color.White, d =>
             {
@@ -3233,6 +3240,25 @@ public sealed class LauncherActivity : Activity
                 });
             }
         });
+    }
+
+    private async Task PlayLocalServerViaLauncherAsync(LocalServerConfig cfg)
+    {
+        var filesDir = FilesDir?.AbsolutePath ?? "/data/data/io.spacestation14.android/files";
+        _overlayBox.Visibility = ViewStates.Visible;
+        _overlayProgress.Indeterminate = true;
+        _overlayText.Text = "Starting local server (ACZ)...";
+
+        var conn = EnsureLauncherServerBound();
+        var ready = await Task.Run(() => conn.WaitForServer());
+        if (!ready)
+        {
+            _overlayBox.Visibility = ViewStates.Gone;
+            Toast.MakeText(this, "Local server failed to start.", ToastLength.Long)?.Show();
+            return;
+        }
+
+        await StartConnectingAsync($"ss14://127.0.0.1:{cfg.Port}");
     }
 
     private void LaunchOfflineSandbox(LocalServerConfig? cfg = null, bool keepAlive = false)
