@@ -6575,10 +6575,18 @@ index 4e3c678bf..723432eac 100644
      }
  
 diff --git a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-index 493646cc6..ebbd54f12 100644
+index 493646cc6..5c0460245 100644
 --- a/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
 +++ b/Robust.Shared/GameObjects/EntityEventBus.Directed.cs
-@@ -221,7 +221,7 @@ namespace Robust.Shared.GameObjects
+@@ -2,6 +2,7 @@ using System;
+ using Arch.LowLevel.Jagged;
+ using System.Collections.Frozen;
+ using System.Collections.Generic;
++using System.Diagnostics.CodeAnalysis;
+ using System.Linq;
+ using System.Reflection;
+ using System.Runtime.CompilerServices;
+@@ -221,7 +222,7 @@ namespace Robust.Shared.GameObjects
          public void RaiseLocalEvent(EntityUid uid, object args, bool broadcast = false)
          {
              var type = args.GetType();
@@ -6587,7 +6595,7 @@ index 493646cc6..ebbd54f12 100644
  
              RaiseLocalEventCore(uid, ref unitRef, _eventData.GetValueOrDefault(type), broadcast);
          }
-@@ -237,7 +237,7 @@ namespace Robust.Shared.GameObjects
+@@ -237,7 +238,7 @@ namespace Robust.Shared.GameObjects
          public void RaiseLocalEvent(EntityUid uid, ref object args, bool broadcast = false)
          {
              var type = args.GetType();
@@ -6596,7 +6604,35 @@ index 493646cc6..ebbd54f12 100644
  
              RaiseLocalEventCore(uid, ref unitRef, _eventData.GetValueOrDefault(type), broadcast);
          }
-@@ -501,7 +501,7 @@ namespace Robust.Shared.GameObjects
+@@ -440,7 +441,7 @@ namespace Robust.Shared.GameObjects
+             if (_subscriptionLock)
+                 throw new InvalidOperationException("Subscription locked.");
+ 
+-            if (!_comFac.TryGetRegistration(compTypeObj, out _))
++            if (!_comFac.TryGetRegistration(compTypeObj, out var registration))
+             {
+                 if (IgnoreUnregisteredComponents)
+                     return;
+@@ -448,6 +449,9 @@ namespace Robust.Shared.GameObjects
+                 throw new InvalidOperationException($"Component is not a valid reference type: {compTypeObj.Name}");
+             }
+ 
++            if (OperatingSystem.IsAndroid())
++                compType = registration.Idx;
++
+             if (eventType.GetCustomAttribute<ComponentEventAttribute>() is { } attr)
+             {
+                 if (!_compEventSubsUnfrozen[compType.Value]!.TryAdd(eventType, handler))
+@@ -465,7 +469,7 @@ namespace Robust.Shared.GameObjects
+             }
+ 
+             var orderData = orderType == null ? null : CreateOrderingData(orderType, before, after);
+-            var reg = new DirectedRegistration(orderData, handler);
++            var reg = new DirectedRegistration(orderData, handler, compTypeObj);
+ 
+             if (!_eventSubsUnfrozen[compType.Value]!.TryAdd(eventType, reg))
+             {
+@@ -501,7 +505,7 @@ namespace Robust.Shared.GameObjects
          }
  
          /// <param name="DenseIndex">Dense storage index of the component, or -1.</param>
@@ -6605,6 +6641,52 @@ index 493646cc6..ebbd54f12 100644
  
          /// <summary>
          /// All directed events handled on an archetype with their handlers in order.
+@@ -570,7 +574,7 @@ namespace Robust.Shared.GameObjects
+             // Components are fetched per handler: removed ones are skipped, added ones aren't raised on.
+             foreach (var entry in entries)
+             {
+-                if (_entMan.TryGetComponentForEvent(euid, entry.Component, entry.DenseIndex, out var comp))
++                if (TryGetDirectedComponent(euid, entry, out var comp))
+                     entry.Registration.Handler(euid, comp, ref args);
+             }
+         }
+@@ -593,7 +597,7 @@ namespace Robust.Shared.GameObjects
+                 if (j >= broadcast.Length || (i < directed.Length && directed[i].Registration.Order <= broadcast[j].Order))
+                 {
+                     var entry = directed[i++];
+-                    if (_entMan.TryGetComponentForEvent(euid, entry.Component, entry.DenseIndex, out var comp))
++                    if (TryGetDirectedComponent(euid, entry, out var comp))
+                         entry.Registration.Handler(euid, comp, ref args);
+                     continue;
+                 }
+@@ -604,6 +608,14 @@ namespace Robust.Shared.GameObjects
+             }
+         }
+ 
++        private bool TryGetDirectedComponent(EntityUid uid, ArchetypeEventEntry entry,
++            [NotNullWhen(true)] out IComponent? component)
++        {
++            return OperatingSystem.IsAndroid()
++                ? _entMan.TryGetComponent(uid, entry.Registration.ComponentType, out component)
++                : _entMan.TryGetComponentForEvent(uid, entry.Component, entry.DenseIndex, out component);
++        }
++
+         public void ClearSubscriptions()
+         {
+             _subscriptionLock = false;
+@@ -640,10 +652,11 @@ namespace Robust.Shared.GameObjects
+             _eventSubsInv = null!;
+         }
+ 
+-        internal sealed class DirectedRegistration(OrderingData? ordering, DirectedEventHandler handler)
++        internal sealed class DirectedRegistration(OrderingData? ordering, DirectedEventHandler handler, Type componentType)
+             : OrderedRegistration(ordering)
+         {
+             public readonly DirectedEventHandler Handler = handler;
++            public readonly Type ComponentType = componentType;
+ 
+             public void SetOrder(int order)
+             {
 diff --git a/Robust.Shared/GameObjects/EntityEvents.cs b/Robust.Shared/GameObjects/EntityEvents.cs
 index 6e246f53a..0e987992a 100644
 --- a/Robust.Shared/GameObjects/EntityEvents.cs
