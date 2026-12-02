@@ -81,7 +81,7 @@ internal static class ServerConsoleDialogHelper
 
         var cmdInput = LauncherUiHelper.CreateInput(
             activity,
-            "Server command (e.g. list, status, restartround)",
+            "Server command (e.g. listplayers, lsmap, restartround)",
             null,
             global::Android.Text.InputTypes.ClassText,
             global::Android.Views.InputMethods.ImeAction.Send);
@@ -161,7 +161,7 @@ internal static class ServerConsoleDialogHelper
             handler.PostDelayed(RefreshLog, 150);
         }
 
-        foreach (var preset in new[] { "status", "list", "restartround", "help" })
+        foreach (var preset in new[] { "listplayers", "lsmap", "mem", "restartround", "help" })
         {
             var pill = LauncherUiHelper.CreateButton(activity, preset, LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 28, 3f);
             var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, dp(28))
