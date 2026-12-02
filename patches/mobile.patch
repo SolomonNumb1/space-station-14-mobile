@@ -9743,3 +9743,54 @@ index f9d846582..cd21e8e22 100644
          }
  
          internal static bool HasParameterlessConstructor(this Type type, BindingFlags flags = BindingFlags.Instance | BindingFlags.Public)
+diff --git a/Robust.Server/Console/SystemConsoleManager.cs b/Robust.Server/Console/SystemConsoleManager.cs
+index 21db91ebd..280e19ded 100644
+--- a/Robust.Server/Console/SystemConsoleManager.cs
++++ b/Robust.Server/Console/SystemConsoleManager.cs
+@@ -41,7 +41,8 @@ namespace Robust.Server.Console
+         // This is ridiculously expensive to fetch for some reason.
+         // I'm gonna just assume that this can't change during the lifetime of the process. I hope.
+         // I want this ridiculous 0.1% CPU usage off my profiler.
+-        private readonly bool _userInteractive = Environment.UserInteractive && !System.Console.IsInputRedirected;
++        private readonly bool _userInteractive = !OperatingSystem.IsAndroid() &&
++                                                 Environment.UserInteractive && !System.Console.IsInputRedirected;
+ 
+         private TimeSpan _lastTitleUpdate;
+         private long _lastReceivedBytes;
+@@ -66,7 +67,7 @@ namespace Robust.Server.Console
+                 }
+             }
+ 
+-            if (Environment.UserInteractive)
++            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
+             {
+                 Con.CancelKeyPress -= CancelKeyHandler;
+             }
+@@ -74,7 +75,7 @@ namespace Robust.Server.Console
+ 
+         public void PostInject()
+         {
+-            if (Environment.UserInteractive)
++            if (!OperatingSystem.IsAndroid() && Environment.UserInteractive)
+             {
+                 Con.CancelKeyPress += CancelKeyHandler;
+             }
+@@ -125,6 +126,9 @@ namespace Robust.Server.Console
+ 
+         public void UpdateInput()
+         {
++            if (OperatingSystem.IsAndroid())
++                return;
++
+             if (_userInteractive)
+             {
+                 HandleKeyboard();
+@@ -278,7 +282,7 @@ namespace Robust.Server.Console
+ 
+         public void DrawCommandLine()
+         {
+-            if (Con.WindowWidth <= 0) return;
++            if (OperatingSystem.IsAndroid() || Con.WindowWidth <= 0) return;
+             ClearCurrentLine();
+             Con.SetCursorPosition(0, Con.CursorTop);
+             Con.Write("> " + currentBuffer);

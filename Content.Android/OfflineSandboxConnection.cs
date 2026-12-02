@@ -23,7 +23,7 @@ internal sealed class OfflineSandboxConnection(Context context, string directory
     public bool WaitForServer()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
         try
         {
             while (!timeout.IsCancellationRequested)
