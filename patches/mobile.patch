@@ -6406,16 +6406,22 @@ index b58f22eb1..1cd67d0c5 100644
                  {
                      continue;
 diff --git a/Robust.Shared/GameObjects/CompIdx.cs b/Robust.Shared/GameObjects/CompIdx.cs
-index 9e141a29a..b10a309fe 100644
+index 9e141a29a..cf77ae14e 100644
 --- a/Robust.Shared/GameObjects/CompIdx.cs
 +++ b/Robust.Shared/GameObjects/CompIdx.cs
-@@ -15,15 +15,23 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+@@ -1,4 +1,5 @@
+ ﻿using System;
++using System.Collections.Concurrent;
+ using System.Collections.Generic;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Reflection;
+@@ -15,15 +16,19 @@ public readonly struct CompIdx : IEquatable<CompIdx>
      internal readonly bool Dense;
      internal readonly int DenseIndex;
  
 -    internal static CompIdx Index<T>() => Store<T>.Index;
 +    internal static CompIdx Index<T>() => OperatingSystem.IsAndroid()
-+        ? new CompIdx(Store<T>.TypeIndex)
++        ? new CompIdx(GetAndroidIndex(typeof(T)))
 +        : Store<T>.Index;
  
      internal static int ArrayIndex<T>() => Index<T>().Value;
@@ -6425,19 +6431,15 @@ index 9e141a29a..b10a309fe 100644
 -        return (CompIdx)typeof(Store<>)
 -            .MakeGenericType(type)
 -            .GetField(nameof(Store<int>.Index), BindingFlags.Static | BindingFlags.Public)!
-+        var storage = typeof(Store<>).MakeGenericType(type);
 +        if (OperatingSystem.IsAndroid())
-+        {
-+            return new CompIdx((int)storage
-+                .GetField(nameof(Store<int>.TypeIndex), BindingFlags.Static | BindingFlags.Public)!
-+                .GetValue(null)!);
-+        }
++            return new CompIdx(GetAndroidIndex(type));
 +
++        var storage = typeof(Store<>).MakeGenericType(type);
 +        return (CompIdx)storage.GetField(nameof(Store<int>.Index), BindingFlags.Static | BindingFlags.Public)!
              .GetValue(null)!;
      }
  
-@@ -46,7 +54,7 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+@@ -46,7 +51,7 @@ public readonly struct CompIdx : IEquatable<CompIdx>
  
      internal static bool GetDense<T>()
      {
@@ -6446,7 +6448,41 @@ index 9e141a29a..b10a309fe 100644
      }
  
      internal static void SetDense<T>(bool dense, int index)
-@@ -67,7 +75,8 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+@@ -55,19 +60,39 @@ public readonly struct CompIdx : IEquatable<CompIdx>
+     }
+ 
+     private static int _CompIdxMaster = -1;
++    private static readonly ConcurrentDictionary<Type, int> _androidIndices = new();
++    private static readonly object _androidIndexLock = new();
++
++    private static int GetAndroidIndex(Type type)
++    {
++        if (_androidIndices.TryGetValue(type, out var index))
++            return index;
++
++        lock (_androidIndexLock)
++        {
++            if (!_androidIndices.TryGetValue(type, out index))
++            {
++                index = Interlocked.Increment(ref _CompIdxMaster);
++                _androidIndices[type] = index;
++            }
++
++            return index;
++        }
++    }
+ 
+     static CompIdx()
+     {
+         // MetaData, Transform and Physics take the first indices just so we guarantee they start first.
+-        _ = Store<MetaDataComponent>.Index;
+-        _ = Store<TransformComponent>.Index;
+-        _ = Store<PhysicsComponent>.Index;
++        _ = Index<MetaDataComponent>();
++        _ = Index<TransformComponent>();
++        _ = Index<PhysicsComponent>();
+     }
+ 
      private static class Store<T>
      {
          // ReSharper disable once StaticMemberInGenericType
