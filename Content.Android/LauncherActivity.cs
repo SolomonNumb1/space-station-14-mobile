@@ -1914,6 +1914,46 @@ public sealed class LauncherActivity : Activity
         resCard.AddView(resBtnsLayout);
         tuningCol.AddView(resCard);
 
+        var gfxCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        gfxCard.Background = LauncherTheme.CreateBox(LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
+        gfxCard.SetPadding((int)(12 * density), (int)(9 * density), (int)(12 * density), (int)(9 * density));
+        gfxCard.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(6 * density)
+        };
+        var gfxLabel = LauncherUiHelper.CreateBodyText(this, "Lighting & Graphics", 12f, LauncherTheme.Foreground);
+        gfxLabel.Typeface = Typeface.DefaultBold;
+        gfxCard.AddView(gfxLabel);
+
+        var currentGfx = prefs?.GetString("graphics_profile", "fast") ?? "fast";
+        var gfxBtnsLayout = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        gfxBtnsLayout.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(6 * density)
+        };
+        var gfxBtnList = new List<Button>();
+        foreach (var (text, val) in new (string text, string val)[] { ("Fast (FPS)", "fast"), ("Balanced", "balanced") })
+        {
+            var isSel = currentGfx == val;
+            var btn = LauncherUiHelper.CreateButton(this, text, isSel ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, isSel ? Color.White : LauncherTheme.Foreground, null, 11f, true, 30, 3f);
+            btn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f) { RightMargin = LauncherTheme.Dp(4) };
+            btn.Click += (_, _) =>
+            {
+                currentGfx = val;
+                prefs?.Edit()?.PutString("graphics_profile", val)?.Apply();
+                foreach (var b in gfxBtnList)
+                {
+                    var active = b == btn;
+                    b.Background = LauncherTheme.CreateBox(active ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
+                    b.SetTextColor(active ? Color.White : LauncherTheme.Foreground);
+                }
+            };
+            gfxBtnList.Add(btn);
+            gfxBtnsLayout.AddView(btn);
+        }
+        gfxCard.AddView(gfxBtnsLayout);
+        tuningCol.AddView(gfxCard);
+
         tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, "Storage & Cache", 8, 6));
         var cacheSizeBytes = ContentCacheManager.GetTotalCacheSizeBytes(this);
         var clearCacheBtn = LauncherUiHelper.CreateButton(
@@ -3301,6 +3341,8 @@ public sealed class LauncherActivity : Activity
         }
         var dispRes = prefs.GetString("display_resolution", "native") ?? "native";
         intent.PutExtra("display_resolution", dispRes);
+        var gfxProfile = prefs.GetString("graphics_profile", "fast") ?? "fast";
+        intent.PutExtra("graphics_profile", gfxProfile);
     }
 
     private void OpenUrl(string url)

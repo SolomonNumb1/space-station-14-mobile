@@ -755,7 +755,7 @@ namespace Content.Android
             try
             {
                 AndroidMonoRuntime.DisableBranchOptimization();
-                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=32m,soft-heap-limit=512m");
+                System.Environment.SetEnvironmentVariable("MONO_GC_PARAMS", "major=marksweep-conc,nursery-size=32m,soft-heap-limit=1024m");
             }
             catch { }
 
@@ -1504,6 +1504,9 @@ namespace Content.Android
 
                 var hasZip = !string.IsNullOrEmpty(mountZip) && File.Exists(mountZip);
 
+                var graphicsProfile = Intent?.GetStringExtra("graphics_profile") ?? "fast";
+                var balancedGfx = string.Equals(graphicsProfile, "balanced", StringComparison.OrdinalIgnoreCase);
+
                 var parallelCount = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
                 var args = new List<string>
                 {
@@ -1512,13 +1515,14 @@ namespace Content.Android
                     "--cvar", "light.blur=false",
                     "--cvar", "light.soft_shadows=false",
                     "--cvar", "light.ambient_occlusion=false",
-                    "--cvar", "light.wall_bleed=true",
-                    "--cvar", "light.resolution_scale=0.5",
-                    "--cvar", "light.max_shadowcasting_lights=16",
+                    "--cvar", $"light.wall_bleed={(balancedGfx ? "true" : "false")}",
+                    "--cvar", $"light.resolution_scale={(balancedGfx ? "0.5" : "0.35")}",
+                    "--cvar", $"light.max_shadowcasting_lights={(balancedGfx ? "16" : "8")}",
                     "--cvar", "parallax.enabled=true",
                     "--cvar", "viewport.scale_render=false",
                     "--cvar", "display.vsync=false",
                     "--cvar", "display.max_fps=60",
+                    "--cvar", "audio.hrtf=false",
                     "--cvar", "audio.max_ambient_sources=16",
                     "--cvar", "audio.max_channels=24",
                     "--cvar", "net.logging=false",
