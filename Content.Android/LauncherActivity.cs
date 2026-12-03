@@ -3313,7 +3313,7 @@ public sealed class LauncherActivity : Activity
         catch {}
     }
 
-    public const string CurrentAppVersion = "v1.4.1";
+    public const string CurrentAppVersion = "v1.5.0";
 
 
     public string GetCurrentAppVersion()

@@ -26,6 +26,21 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build Clean ACZ Client Assemblies
+        run: |
+          find space-station-14 -name "nuget.config" -type f -delete
+          dotnet build space-station-14/Content.Client/Content.Client.csproj -c Release -p:FullRelease=true
+          mkdir -p "${{ runner.temp }}/clean-acz-bin"
+          cp space-station-14/bin/Content.Client/Content.Shared.Database.dll "${{ runner.temp }}/clean-acz-bin/"
+          cp space-station-14/bin/Content.Client/Content.Shared.dll "${{ runner.temp }}/clean-acz-bin/"
+          cp space-station-14/bin/Content.Client/Content.Client.dll "${{ runner.temp }}/clean-acz-bin/"
+          find space-station-14 \( -name bin -o -name obj \) -type d -prune -exec rm -rf {} +
+
       - name: Apply Mobile Patches
         run: |
           git -C space-station-14/RobustToolbox apply --ignore-whitespace --whitespace=nowarn "$GITHUB_WORKSPACE/patches/mobile.patch"
@@ -78,11 +93,6 @@ jobs:
           chmod +x scripts/build-native-libs.sh
           ./scripts/build-native-libs.sh
 
-      - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
       - name: Install Android Workload
         run: dotnet workload install android
 
@@ -102,6 +112,7 @@ jobs:
       - name: Build Android Release APK
         run: dotnet build Content.Android/Content.Android.csproj -c Release -p:AndroidPackageFormats=apk
         env:
+          SS14_ACZ_CLIENT_BIN: ${{ runner.temp }}/clean-acz-bin
           AndroidSigningKeyStore: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.keystore' || '' }}
           AndroidSigningKeyAlias: ${{ secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_ALIAS || 'ss14mobile' }}
           AndroidSigningKeyPass: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEYSTORE_PASSWORD || 'ss14mobile' }}

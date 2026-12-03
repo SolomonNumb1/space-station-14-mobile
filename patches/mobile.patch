@@ -1078,7 +1078,7 @@ index 029d12c5f..3ff4be22e 100644
  
          private sealed record DEventKeyDown(KeyEventArgs Args) : DEventBase;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs b/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
-index ee3addaa1..4c96b1cd2 100644
+index ee3addaa1..3d2dc0ac3 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
 @@ -19,6 +19,7 @@ namespace Robust.Client.Graphics.Clyde
@@ -1089,7 +1089,83 @@ index ee3addaa1..4c96b1cd2 100644
          private bool _hasGLPrimitiveRestart;
          private bool _hasGLPrimitiveRestartFixedIndex;
          private bool _hasGLReadFramebuffer;
-@@ -120,6 +121,20 @@ namespace Robust.Client.Graphics.Clyde
+@@ -27,6 +28,8 @@ namespace Robust.Client.Graphics.Clyde
+         private bool _hasGLVertexArrayObject;
+         private bool _hasGLVertexArrayObjectOes;
+         private bool _hasGLFloatFramebuffers;
++        private bool _hasGLHalfFloatFramebuffers;
++        private RenderTargetColorFormat _lightMapColorFormat = RenderTargetColorFormat.Rgba8;
+         private bool _hasGLES3Shaders;
+         private bool HasGLAnyMapBuffer => _hasGLMapBuffer || _hasGLMapBufferRange || _hasGLMapBufferOes;
+         private bool _hasGLMapBuffer;
+@@ -85,6 +88,8 @@ namespace Robust.Client.Graphics.Clyde
+                 _hasGLPrimitiveRestart = true;
+                 _hasGLUniformBuffers = true;
+                 _hasGLFloatFramebuffers = true;
++                _hasGLHalfFloatFramebuffers = true;
++                _lightMapColorFormat = RenderTargetColorFormat.R11FG11FB10F;
+             }
+             else
+             {
+@@ -110,9 +115,56 @@ namespace Robust.Client.Graphics.Clyde
+                 CheckGLCap(ref _hasGLReadFramebuffer, "read_framebuffer", (3, 0));
+                 CheckGLCap(ref _hasGLPrimitiveRestartFixedIndex, "primitive_restart", (3, 0));
+                 CheckGLCap(ref _hasGLUniformBuffers, "uniform_buffers", (3, 0));
+-                CheckGLCap(ref _hasGLFloatFramebuffers, "float_framebuffers", (3, 2), "GL_EXT_color_buffer_float");
+                 CheckGLCap(ref _hasGLES3Shaders, "gles3_shaders", (3, 0));
+ 
++                // Float color buffers are NOT core in OpenGL ES 3.2; RG32F + linear filtering also needs
++                // GL_OES_texture_float_linear, otherwise sampling shadow/FOV maps returns (0,0,0,1) black.
++                var hasColorBufferFloat = extensions.Contains("GL_EXT_color_buffer_float");
++                var hasColorBufferHalfFloat = hasColorBufferFloat || extensions.Contains("GL_EXT_color_buffer_half_float");
++                var hasFloatLinear = extensions.Contains("GL_OES_texture_float_linear");
++                var hasHalfFloatLinear = CompareVersion(3, 0, major, minor) || extensions.Contains("GL_OES_texture_half_float_linear");
++
++                var blockFloatFbo = _cfg.GetCVar<bool>("display.ogl_block_float_framebuffers");
++                _hasGLFloatFramebuffers = !blockFloatFbo &&
++                                          hasColorBufferFloat &&
++                                          hasFloatLinear &&
++                                          ProbeFramebufferColorFormat(
++                                              PixelInternalFormat.Rg32f,
++                                              PixelFormat.Rg,
++                                              PixelType.Float,
++                                              depthStencil: true);
++
++                _hasGLHalfFloatFramebuffers = !blockFloatFbo &&
++                                              hasColorBufferHalfFloat &&
++                                              hasHalfFloatLinear &&
++                                              ProbeFramebufferColorFormat(
++                                                  PixelInternalFormat.Rgba16f,
++                                                  PixelFormat.Rgba,
++                                                  PixelType.Float,
++                                                  depthStencil: true);
++
++                if (!blockFloatFbo &&
++                    hasColorBufferFloat &&
++                    ProbeFramebufferColorFormat(
++                        PixelInternalFormat.R11fG11fB10f,
++                        PixelFormat.Rgb,
++                        PixelType.Float,
++                        depthStencil: true))
++                {
++                    _lightMapColorFormat = RenderTargetColorFormat.R11FG11FB10F;
++                }
++                else if (_hasGLHalfFloatFramebuffers)
++                {
++                    _lightMapColorFormat = RenderTargetColorFormat.Rgba16F;
++                }
++                else
++                {
++                    _lightMapColorFormat = RenderTargetColorFormat.Rgba8;
++                }
++
++                _sawmillOgl.Debug(
++                    $"  float_framebuffers: {_hasGLFloatFramebuffers} (extFloat={hasColorBufferFloat}, extHalf={hasColorBufferHalfFloat}, floatLin={hasFloatLinear}, lightFmt={_lightMapColorFormat}, blocked={blockFloatFbo})");
++
+                 if (major >= 3)
+                 {
+                     if (_glContext!.HasBrokenWindowSrgb)
+@@ -120,6 +172,20 @@ namespace Robust.Client.Graphics.Clyde
                          _hasGLSrgb = false;
                          _sawmillOgl.Debug("  sRGB: false (window broken sRGB)");
                      }
@@ -1110,6 +1186,90 @@ index ee3addaa1..4c96b1cd2 100644
                      else
                      {
                          _hasGLSrgb = true;
+@@ -226,5 +292,83 @@ namespace Robust.Client.Graphics.Clyde
+                 return new HashSet<string>(extensions.Split(' '));
+             }
+         }
++
++        private bool ProbeFramebufferColorFormat(
++            PixelInternalFormat internalFormat,
++            PixelFormat pixFormat,
++            PixelType pixType,
++            bool depthStencil)
++        {
++            while (GL.GetError() != ErrorCode.NoError) { }
++
++            var prevFbo = GL.GetInteger(GetPName.FramebufferBinding);
++            var fbo = 0;
++            var tex = 0;
++            var rbo = 0;
++
++            try
++            {
++                fbo = GL.GenFramebuffer();
++                GL.BindFramebuffer(FramebufferTarget.Framebuffer, fbo);
++
++                tex = GL.GenTexture();
++                GL.BindTexture(TextureTarget.Texture2D, tex);
++                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)All.Linear);
++                GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)All.Linear);
++                GL.TexImage2D(TextureTarget.Texture2D, 0, internalFormat, 4, 4, 0, pixFormat, pixType, System.IntPtr.Zero);
++                if (GL.GetError() != ErrorCode.NoError)
++                    return false;
++
++                GL.FramebufferTexture2D(
++                    FramebufferTarget.Framebuffer,
++                    FramebufferAttachment.ColorAttachment0,
++                    TextureTarget.Texture2D,
++                    tex,
++                    0);
++                if (GL.GetError() != ErrorCode.NoError)
++                    return false;
++
++                if (depthStencil)
++                {
++                    rbo = GL.GenRenderbuffer();
++                    GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, rbo);
++                    GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.Depth24Stencil8, 4, 4);
++                    if (GL.GetError() != ErrorCode.NoError)
++                        return false;
++
++                    GL.FramebufferRenderbuffer(
++                        FramebufferTarget.Framebuffer,
++                        FramebufferAttachment.DepthAttachment,
++                        RenderbufferTarget.Renderbuffer,
++                        rbo);
++                    GL.FramebufferRenderbuffer(
++                        FramebufferTarget.Framebuffer,
++                        FramebufferAttachment.StencilAttachment,
++                        RenderbufferTarget.Renderbuffer,
++                        rbo);
++                    if (GL.GetError() != ErrorCode.NoError)
++                        return false;
++                }
++
++                var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
++                return GL.GetError() == ErrorCode.NoError && status == FramebufferErrorCode.FramebufferComplete;
++            }
++            catch
++            {
++                return false;
++            }
++            finally
++            {
++                while (GL.GetError() != ErrorCode.NoError) { }
++                GL.BindFramebuffer(FramebufferTarget.Framebuffer, prevFbo);
++                if (rbo != 0)
++                    GL.DeleteRenderbuffer(rbo);
++                if (tex != 0)
++                    GL.DeleteTexture(tex);
++                if (fbo != 0)
++                    GL.DeleteFramebuffer(fbo);
++                while (GL.GetError() != ErrorCode.NoError) { }
++            }
++        }
+     }
+ }
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.HLR.cs b/Robust.Client/Graphics/Clyde/Clyde.HLR.cs
 index fbec054dd..2e704d232 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.HLR.cs
@@ -1126,7 +1286,7 @@ index fbec054dd..2e704d232 100644
                  {
                      _postShaderEventEntries.Clear();
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
-index 73cadae80..aa552d84b 100644
+index 73cadae80..f838d67a4 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
 @@ -218,9 +218,16 @@ namespace Robust.Client.Graphics.Clyde
@@ -1280,7 +1440,18 @@ index 73cadae80..aa552d84b 100644
              fovShader.Use();
  
              SetupGlobalUniformsImmediate(fovShader, FovTexture);
-@@ -1945,6 +1997,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1885,9 +1937,7 @@ namespace Robust.Client.Graphics.Clyde
+             viewport.WallMaskRenderTarget?.Dispose();
+             viewport.WallBleedIntermediateRenderTarget1?.Dispose();
+             viewport.WallBleedIntermediateRenderTarget2?.Dispose();
+-            var lightMapColorFormat = _hasGLFloatFramebuffers
+-                ? RenderTargetColorFormat.R11FG11FB10F
+-                : RenderTargetColorFormat.Rgba8;
++            var lightMapColorFormat = _lightMapColorFormat;
+             var lightMapSampleParameters = new TextureSampleParameters { Filter = true };
+ 
+             viewport.WallMaskRenderTarget = CreateRenderTarget(viewport.Size, RenderTargetColorFormat.R8,
+@@ -1945,6 +1995,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxShadowcastingLightsChanged(int newValue)
          {
@@ -1291,7 +1462,7 @@ index 73cadae80..aa552d84b 100644
              _maxShadowcastingLights = newValue;
              DebugTools.Assert(_maxLights >= _maxShadowcastingLights);
  
-@@ -1977,6 +2033,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1977,6 +2031,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxLightsChanged(int value)
          {
@@ -1302,6 +1473,114 @@ index 73cadae80..aa552d84b 100644
              _maxLights = value;
              _lightsToRenderList = new LightRenderData[value];
              DebugTools.Assert(_maxLights >= _maxShadowcastingLights);
+diff --git a/Robust.Client/Graphics/Clyde/Clyde.RenderTargets.cs b/Robust.Client/Graphics/Clyde/Clyde.RenderTargets.cs
+index 2b920a4fb..a2d5c72e2 100644
+--- a/Robust.Client/Graphics/Clyde/Clyde.RenderTargets.cs
++++ b/Robust.Client/Graphics/Clyde/Clyde.RenderTargets.cs
+@@ -43,13 +43,10 @@ namespace Robust.Client.Graphics.Clyde
+ 
+         public IRenderTexture CreateLightRenderTarget(Vector2i size, string? name = null, bool depthStencil = true)
+         {
+-            var lightMapColorFormat = _hasGLFloatFramebuffers
+-                ? RTCF.R11FG11FB10F
+-                : RTCF.Rgba8;
+             var lightMapSampleParameters = new TextureSampleParameters { Filter = true };
+ 
+             return CreateRenderTarget(size,
+-                new RenderTargetFormatParameters(lightMapColorFormat, hasDepthStencil: depthStencil),
++                new RenderTargetFormatParameters(_lightMapColorFormat, hasDepthStencil: depthStencil),
+                 lightMapSampleParameters,
+                 name: name);
+         }
+@@ -89,13 +86,16 @@ namespace Robust.Client.Graphics.Clyde
+             var (width, height) = size;
+ 
+             ClydeTexture textureObject;
++            GLHandle colorTexture;
++            var colorFormat = format.ColorFormat;
+             GLHandle depthStencilBuffer = default;
+ 
+             var estPixSize = 0L;
+ 
+             // Color attachment.
+             {
+-                var texture = new GLHandle(GL.GenTexture());
++                colorTexture = new GLHandle(GL.GenTexture());
++                var texture = colorTexture;
+                 CheckGlError();
+ 
+                 GL.BindTexture(TextureTarget.Texture2D, texture.Handle);
+@@ -103,7 +103,6 @@ namespace Robust.Client.Graphics.Clyde
+ 
+                 ApplySampleParameters(sampleParameters);
+ 
+-                var colorFormat = format.ColorFormat;
+                 if ((!_hasGLSrgb) && (colorFormat == RTCF.Rgba8Srgb))
+                 {
+                     // If SRGB is not supported, switch formats.
+@@ -111,18 +110,29 @@ namespace Robust.Client.Graphics.Clyde
+                     // Note that a check is performed on the *original* format.
+                     colorFormat = RTCF.Rgba8;
+                 }
+-                // This isn't good
+                 if (!_hasGLFloatFramebuffers)
+                 {
+                     switch (colorFormat)
+                     {
+                         case RTCF.R32F:
+                         case RTCF.RG32F:
+-                        case RTCF.R11FG11FB10F:
+-                        case RTCF.Rgba16F:
+                             _sawmillOgl.Warning("The framebuffer {0} [{1}] is trying to be floating-point when that's not supported. Forcing Rgba8.", name == null ? "[unnamed]" : name, size);
+                             colorFormat = RTCF.Rgba8;
+                             break;
++                        case RTCF.R11FG11FB10F:
++                            if (_lightMapColorFormat != RTCF.R11FG11FB10F)
++                            {
++                                _sawmillOgl.Warning("The framebuffer {0} [{1}] is trying to use R11FG11FB10F when that's not supported. Using {2}.", name == null ? "[unnamed]" : name, size, _lightMapColorFormat);
++                                colorFormat = _lightMapColorFormat;
++                            }
++                            break;
++                        case RTCF.Rgba16F:
++                            if (!_hasGLHalfFloatFramebuffers)
++                            {
++                                _sawmillOgl.Warning("The framebuffer {0} [{1}] is trying to be half-float when that's not supported. Forcing Rgba8.", name == null ? "[unnamed]" : name, size);
++                                colorFormat = RTCF.Rgba8;
++                            }
++                            break;
+                     }
+                 }
+ 
+@@ -202,6 +212,29 @@ namespace Robust.Client.Graphics.Clyde
+             // This should always pass but OpenGL makes it easy to check for once so let's.
+             var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+             CheckGlError();
++            if (status != FramebufferErrorCode.FramebufferComplete)
++            {
++                _sawmillOgl.Error($"Framebuffer {name ?? "[unnamed]"} [{size}] format {colorFormat} incomplete: {status}");
++                if (colorFormat != RTCF.Rgba8 && !_isGLES2)
++                {
++                    GL.BindTexture(TextureTarget.Texture2D, colorTexture.Handle);
++                    GL.TexImage2D(TextureTarget.Texture2D, 0, PIF.Rgba8, width, height, 0, PF.Rgba, PT.UnsignedByte, IntPtr.Zero);
++                    if (!_isGLES)
++                    {
++                        GL.FramebufferTexture(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
++                            colorTexture.Handle, 0);
++                    }
++                    else
++                    {
++                        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
++                            TextureTarget.Texture2D, colorTexture.Handle, 0);
++                    }
++                    colorFormat = RTCF.Rgba8;
++                    status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
++                    CheckGlError();
++                    _sawmillOgl.Warning($"Framebuffer {name ?? "[unnamed]"} fallback Rgba8 status: {status}");
++                }
++            }
+             DebugTools.Assert(status == FramebufferErrorCode.FramebufferComplete,
+                 $"new framebuffer has bad status {status}");
+ 
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs b/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs
 index 1dc619dc7..53d1d09cb 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Shaders.cs
@@ -1477,7 +1756,7 @@ index 576774427..b8d4e25d2 100644
  // Maybe we should merge these CPU side.
  // idk yet.
 diff --git a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
-index afb8f1835..e4c418431 100644
+index afb8f1835..0e10a4ff6 100644
 --- a/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
 +++ b/Robust.Client/Graphics/Clyde/Shaders/shadow-depth.frag
 @@ -10,7 +10,9 @@ void main()
@@ -1486,7 +1765,7 @@ index afb8f1835..e4c418431 100644
      // phi: Angle of closest point of line - inherently on 90-degree angle to line angle
 -    highp float dist = abs(fragControl.z / cos(fragControl.x - fragControl.y));
 +    highp float cosVal = cos(fragControl.x - fragControl.y);
-+    if (abs(cosVal) < 1e-4) cosVal = sign(cosVal) * 1e-4;
++    if (abs(cosVal) < 1e-4) cosVal = cosVal >= 0.0 ? 1e-4 : -1e-4;
 +    highp float dist = clamp(abs(fragControl.z / cosVal), 0.0, 1000.0);
  
      // Main body.
@@ -10007,3 +10286,172 @@ index f9d846582..cd21e8e22 100644
          }
  
          internal static bool HasParameterlessConstructor(this Type type, BindingFlags flags = BindingFlags.Instance | BindingFlags.Public)
+diff --git a/Tools/Android/README.md b/Tools/Android/README.md
+new file mode 100644
+index 000000000..d14e16f80
+--- /dev/null
++++ b/Tools/Android/README.md
+@@ -0,0 +1,13 @@
++# RobustToolbox Android 298.0.0
++
++This port is based on upstream tag `v298.0.0` (`df4fc30b8f2e6bbf6b3ad5bc01c97f4767db5da7`).
++Run these commands from the repository root in an environment with .NET 10 and Python 3.
++
++```sh
++git submodule update --init --recursive
++git -C Lidgren.Network/Lidgren.Network apply --ignore-whitespace ../../Tools/Android/mobile-lidgren.patch
++dotnet build Robust.Client/Robust.Client.csproj -c Release -p:RobustAndroid=true -p:RestoreSources=https://api.nuget.org/v3/index.json
++python3 Tools/Android/package-engine.py . Robust.Android.298.0.0.zip
++```
++
++The launcher uses the ZIP as an on-demand engine. The offline sandbox builds the client and local server from Android-patched sources in the launcher repository.
+diff --git a/Tools/Android/mobile-lidgren.patch b/Tools/Android/mobile-lidgren.patch
+new file mode 100644
+index 000000000..29bec82ee
+--- /dev/null
++++ b/Tools/Android/mobile-lidgren.patch
+@@ -0,0 +1,78 @@
++diff --git a/Lidgren.Network/NetPeer.Internal.cs b/Lidgren.Network/NetPeer.Internal.cs
++index 341cca4..f30bd91 100644
++--- a/Lidgren.Network/NetPeer.Internal.cs
+++++ b/Lidgren.Network/NetPeer.Internal.cs
++@@ -427,8 +427,31 @@ private void Heartbeat()
++ 			if (m_socket == null)
++ 				return;
++ 
+++#if NET6_0_OR_GREATER
+++			if (OperatingSystem.IsAndroid())
+++			{
+++				int available = 0;
+++				try
+++				{
+++					available = m_socket.Available;
+++				}
+++				catch { }
+++
+++				if (available <= 0)
+++				{
+++					Thread.Sleep(1);
+++					return;
+++				}
+++			}
+++			else
+++			{
+++				if (!m_socket.Poll(1000, SelectMode.SelectRead))
+++					return;
+++			}
+++#else
++ 			if (!m_socket.Poll(1000, SelectMode.SelectRead)) // wait up to 1 ms for data to arrive
++ 				return;
+++#endif
++ 
++ 			//if (m_socket == null || m_socket.Available < 1)
++ 			//	return;
++@@ -518,6 +541,18 @@ private int ReceiveSocketData(double now)
++ 			}
++ 
++ 			m_connectionLookup.TryGetValue(senderRemote, out NetConnection? sender);
+++			if (sender == null)
+++			{
+++				var senderEp = (IPEndPoint)senderRemote;
+++				if (senderEp.Address.IsIPv4MappedToIPv6)
+++				{
+++					m_connectionLookup.TryGetValue((NetSocketAddress)new IPEndPoint(senderEp.Address.MapToIPv4(), senderEp.Port), out sender);
+++				}
+++				else if (senderEp.AddressFamily == AddressFamily.InterNetwork)
+++				{
+++					m_connectionLookup.TryGetValue((NetSocketAddress)new IPEndPoint(senderEp.Address.MapToIPv6(), senderEp.Port), out sender);
+++				}
+++			}
++ 
++ 			//
++ 			// parse packet into messages
++@@ -714,6 +749,22 @@ private void ReceivedUnconnectedLibraryMessage(double now, NetEndPoint senderEnd
++ 				return;
++ 			}
++ 
+++			NetEndPoint? altEndPoint = null;
+++			if (senderEndPoint.Address.IsIPv4MappedToIPv6)
+++			{
+++				altEndPoint = new NetEndPoint(senderEndPoint.Address.MapToIPv4(), senderEndPoint.Port);
+++			}
+++			else if (senderEndPoint.AddressFamily == AddressFamily.InterNetwork)
+++			{
+++				altEndPoint = new NetEndPoint(senderEndPoint.Address.MapToIPv6(), senderEndPoint.Port);
+++			}
+++
+++			if (altEndPoint != null && m_handshakes.TryGetValue(altEndPoint, out shake))
+++			{
+++				shake.ReceivedHandshake(now, tp, ptr, payloadByteLength);
+++				return;
+++			}
+++
++ 			//
++ 			// Library message from a completely unknown sender; lets just accept Connect
++ 			//
+diff --git a/Tools/Android/package-engine.py b/Tools/Android/package-engine.py
+new file mode 100644
+index 000000000..921a55cb0
+--- /dev/null
++++ b/Tools/Android/package-engine.py
+@@ -0,0 +1,60 @@
++import io
++import json
++from pathlib import Path
++import sys
++from xml.etree import ElementTree
++from zipfile import ZIP_DEFLATED, ZipFile
++
++
++engine = Path(sys.argv[1]).resolve()
++output = Path(sys.argv[2]).resolve()
++version = ElementTree.parse(engine / "MSBuild" / "Robust.Engine.Version.props").findtext(".//Version")
++if output.name != f"Robust.Android.{version}.zip":
++    raise SystemExit(f"Use Robust.Android.{version}.zip as the output filename")
++
++binary_root = engine / "bin" / "Client"
++files = {path.name: path for path in binary_root.iterdir() if path.suffix in {".dll", ".pdb"}}
++required = {"Robust.Client.dll", "Robust.Shared.dll", "Robust.Shared.Maths.dll", "Robust.LoaderApi.dll"}
++if missing := required - files.keys():
++    raise SystemExit(f"Engine build is missing {sorted(missing)}")
++if b"AndroidEngineResourcesPath\0" not in files["Robust.Shared.dll"].read_bytes():
++    raise SystemExit("Engine build is missing the Android dynamic resource entry point")
++
++assets = json.loads((engine / "Robust.Client" / "obj" / "project.assets.json").read_text(encoding="utf-8-sig"))
++for dependency in ("Arch.LowLevel", "SpaceWizards.NetSerializer"):
++    library_id, library = next(
++        (key, value)
++        for key, value in assets["libraries"].items()
++        if key.split("/")[0].lower() == dependency.lower()
++    )
++    runtime = next(
++        path
++        for target in assets["targets"].values()
++        for path in target.get(library_id, {}).get("runtime", {})
++        if Path(path).name == f"{dependency}.dll"
++    )
++    files[f"{dependency}.dll"] = next(
++        candidate
++        for folder in assets["packageFolders"]
++        if (candidate := Path(folder) / library["path"] / runtime).is_file()
++    )
++
++resources = io.BytesIO()
++resource_root = engine / "Resources"
++with ZipFile(resources, "w", ZIP_DEFLATED) as archive:
++    for path in sorted(resource_root.rglob("*")):
++        relative = path.relative_to(resource_root)
++        if path.is_file() and all(not part.startswith(".") for part in relative.parts):
++            archive.write(path, relative.as_posix())
++
++output.parent.mkdir(parents=True, exist_ok=True)
++with ZipFile(output, "w", ZIP_DEFLATED) as archive:
++    for name, path in sorted(files.items()):
++        archive.write(path, name)
++    archive.writestr("resources.zip", resources.getvalue())
++
++with ZipFile(output) as archive:
++    if corrupted := archive.testzip():
++        raise SystemExit(f"Invalid ZIP entry {corrupted}")
++
++print(f"Packed RobustToolbox {version} into {output}")

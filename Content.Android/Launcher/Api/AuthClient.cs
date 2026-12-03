@@ -26,7 +26,7 @@ public sealed class AuthClient
         {
             Timeout = TimeSpan.FromSeconds(12)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.4.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.5.0");
         return client;
     }
 
