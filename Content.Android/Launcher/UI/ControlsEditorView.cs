@@ -43,7 +43,7 @@ public sealed class MobileLayoutState
 
 public static class MobileControlsLayoutCodec
 {
-    private static readonly string[] ProtectedIds = ["edit", "hide", "esc", "keyb"];
+    private static readonly string[] ProtectedIds = ["edit", "hide", "esc", "keyb", "more"];
 
     public const float DefaultControlsScale = 2.0f;
 
@@ -120,59 +120,75 @@ public static class MobileControlsLayoutCodec
         return new Vector2(targetW / actualUiScale, targetH / actualUiScale);
     }
 
+    public static float ComputeLayoutScale(Vector2 viewport, float controlsScale)
+    {
+        var userMult = Math.Clamp(controlsScale, 0.6f, 3.0f) / 2.0f;
+        var screenFit = Math.Clamp(MathF.Min(viewport.Y / 720f, viewport.X / 1280f), 0.75f, 2.40f);
+        return userMult * screenFit;
+    }
+
+    public static float ComputeStickDiameter(Vector2 viewport, float controlsScale, float stickScale)
+    {
+        var uScale = ComputeLayoutScale(viewport, controlsScale);
+        return 70f * uScale * stickScale * 2f + 20f;
+    }
+
     public static List<MobileButtonConfig> CreateDefaultButtons(Vector2 viewport, float scale)
     {
+        var uScale = ComputeLayoutScale(viewport, scale);
         var list = new List<MobileButtonConfig>();
 
-        var useSize = 54f * scale;
-        var useX = viewport.X - useSize - 56f * scale;
-        var useY = viewport.Y * 0.56f;
+        var useSize = 80f * uScale;
+        var useX = viewport.X - useSize - 52f * uScale;
+        var useY = viewport.Y - useSize - 18f * uScale;
         list.Add(new MobileButtonConfig { Id = "use", Label = "USE", Key = "Z", Size = useSize, X = useX, Y = useY, Accent = Color.Rgb(0, 180, 216) });
 
-        var interSize = 48f * scale;
-        var interX = useX - interSize - 16f * scale;
-        var interY = useY + 14f * scale;
+        var interSize = 68f * uScale;
+        var interX = useX - interSize - 14f * uScale;
+        var interY = useY - 6f * uScale;
         list.Add(new MobileButtonConfig { Id = "inter", Label = "INTER", Key = "E", Size = interSize, X = interX, Y = interY, Accent = Color.Rgb(46, 204, 113) });
 
-        var secSize = 46f * scale;
-        var secX = interX - secSize - 14f * scale;
-        var secY = interY + 12f * scale;
-        list.Add(new MobileButtonConfig { Id = "sec", Label = "SEC", Key = "Secondary", Size = secSize, X = secX, Y = secY, IsToggle = true, Accent = Color.Rgb(230, 126, 34) });
+        var cmbtSize = 68f * uScale;
+        var cmbtX = interX - cmbtSize - 12f * uScale;
+        var cmbtY = interY - 20f * uScale;
+        list.Add(new MobileButtonConfig { Id = "cmbt", Label = "CMBT", Key = "Num1", Size = cmbtSize, X = cmbtX, Y = cmbtY, Accent = Color.Rgb(231, 76, 60) });
 
-        var handSize = 44f * scale;
-        var handX = useX + 4f * scale;
-        var handY = useY - handSize - 16f * scale;
+        var handSize = 64f * uScale;
+        var handX = useX + 4f * uScale;
+        var handY = useY - handSize - 14f * uScale;
         list.Add(new MobileButtonConfig { Id = "hand", Label = "HAND", Key = "X", Size = handSize, X = handX, Y = handY, Accent = Color.Rgb(243, 156, 18) });
 
-        var dropSize = 42f * scale;
-        var dropX = interX - 2f * scale;
-        var dropY = interY - dropSize - 18f * scale;
-        list.Add(new MobileButtonConfig { Id = "drop", Label = "DROP", Key = "Q", Size = dropSize, X = dropX, Y = dropY, Accent = Color.Rgb(231, 76, 60) });
+        var throwSize = 64f * uScale;
+        var throwX = interX - 2f * uScale;
+        var throwY = interY - throwSize - 14f * uScale;
+        list.Add(new MobileButtonConfig { Id = "throw", Label = "THROW", Key = "Throw", Size = throwSize, X = throwX, Y = throwY, Accent = Color.Rgb(230, 81, 0) });
 
-        var altSize = 42f * scale;
-        var altX = secX;
-        var altY = secY - altSize - 16f * scale;
-        list.Add(new MobileButtonConfig { Id = "alt", Label = "ALT", Key = "Alt", Size = altSize, X = altX, Y = altY, IsToggle = true, Accent = Color.Rgb(241, 196, 15) });
-
-        var examSize = 42f * scale;
-        var examX = dropX;
-        var examY = dropY - examSize - 14f * scale;
-        list.Add(new MobileButtonConfig { Id = "exam", Label = "EXAM", Key = "Shift", Size = examSize, X = examX, Y = examY, IsToggle = true, Accent = Color.Rgb(52, 152, 219) });
-
-        var pullSize = 42f * scale;
-        var pullX = altX;
-        var pullY = altY - pullSize - 14f * scale;
-        list.Add(new MobileButtonConfig { Id = "pull", Label = "PULL", Key = "Control", Size = pullSize, X = pullX, Y = pullY, IsToggle = true, Accent = Color.Rgb(155, 89, 182) });
-
-        var bagSize = 44f * scale;
-        var bagX = handX;
-        var bagY = handY - bagSize - 16f * scale;
+        var bagSize = 60f * uScale;
+        var bagX = handX + 2f * uScale;
+        var bagY = handY - bagSize - 12f * uScale;
         list.Add(new MobileButtonConfig { Id = "bag", Label = "BAG", Key = "V", Size = bagSize, X = bagX, Y = bagY, Accent = Color.Rgb(26, 188, 156) });
 
-        var throwSize = 42f * scale;
-        var throwX = examX;
-        var throwY = examY - throwSize - 14f * scale;
-        list.Add(new MobileButtonConfig { Id = "throw", Label = "THROW", Key = "Throw", Size = throwSize, X = throwX, Y = throwY, Accent = Color.Rgb(230, 81, 0) });
+        var dropSize = 60f * uScale;
+        var dropX = throwX;
+        var dropY = throwY - dropSize - 12f * uScale;
+        list.Add(new MobileButtonConfig { Id = "drop", Label = "DROP", Key = "Q", Size = dropSize, X = dropX, Y = dropY, Accent = Color.Rgb(224, 86, 86) });
+
+        var modSize = 56f * uScale;
+        var secX = cmbtX - modSize - 12f * uScale;
+        var secY = cmbtY + 6f * uScale;
+        list.Add(new MobileButtonConfig { Id = "sec", Label = "SEC", Key = "Secondary", Size = modSize, X = secX, Y = secY, IsToggle = true, Accent = Color.Rgb(230, 126, 34) });
+
+        var pullX = cmbtX + 4f * uScale;
+        var pullY = cmbtY - modSize - 12f * uScale;
+        list.Add(new MobileButtonConfig { Id = "pull", Label = "PULL", Key = "Control", Size = modSize, X = pullX, Y = pullY, IsToggle = true, Accent = Color.Rgb(155, 89, 182) });
+
+        var altX = secX;
+        var altY = secY - modSize - 12f * uScale;
+        list.Add(new MobileButtonConfig { Id = "alt", Label = "ALT", Key = "Alt", Size = modSize, X = altX, Y = altY, IsToggle = true, Accent = Color.Rgb(241, 196, 15) });
+
+        var examX = altX;
+        var examY = altY - modSize - 12f * uScale;
+        list.Add(new MobileButtonConfig { Id = "exam", Label = "EXAM", Key = "Shift", Size = modSize, X = examX, Y = examY, IsToggle = true, Accent = Color.Rgb(52, 152, 219) });
 
         foreach (var b in list)
         {
@@ -193,11 +209,12 @@ public static class MobileControlsLayoutCodec
         var resolution = prefs?.GetString("display_resolution", "native") ?? "native";
         var viewport = EstimateGameViewport(ctx, filesDir, resolution, guiScale);
 
-        var stickRadius = 75f * scale * stickScale;
+        var uScale = ComputeLayoutScale(viewport, scale);
+        var stickRadius = 70f * uScale * stickScale;
         var stickDiameter = stickRadius * 2f + 20f;
         var defStickPos = new Vector2(
-            Math.Clamp(35f * scale, 0f, Math.Max(0f, viewport.X - stickDiameter)),
-            Math.Clamp(viewport.Y * 0.66f - stickRadius, 0f, Math.Max(0f, viewport.Y - stickDiameter)));
+            Math.Clamp(64f * uScale, 0f, Math.Max(0f, viewport.X - stickDiameter)),
+            Math.Clamp(viewport.Y * 0.65f - stickRadius, 0f, Math.Max(0f, viewport.Y - stickDiameter)));
 
         var state = new MobileLayoutState
         {
@@ -398,6 +415,7 @@ public static class MobileControlsLayoutCodec
             float? tomlScale = null;
             float? tomlOpacity = null;
             float? tomlStick = null;
+            bool? tomlFloatingStick = null;
             float? tomlUiScale = null;
 
             foreach (var rawLine in File.ReadLines(cfgPath))
@@ -424,6 +442,8 @@ public static class MobileControlsLayoutCodec
                         tomlOpacity = ov;
                     else if (k == "thumbstick_scale" && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var stv))
                         tomlStick = stv;
+                    else if (k == "floating_stick" && bool.TryParse(v, out var fsv))
+                        tomlFloatingStick = fsv;
                 }
                 else if (string.Equals(section, "display", StringComparison.OrdinalIgnoreCase))
                 {
@@ -435,9 +455,10 @@ public static class MobileControlsLayoutCodec
             var ed = prefs.Edit();
             if (ed == null) return;
             if (tomlLayout != null) ed.PutString("mobile_layout", tomlLayout);
-            if (tomlScale.HasValue) ed.PutFloat("mobile_scale", Math.Clamp(tomlScale.Value, 0.6f, 2.0f));
+            if (tomlScale.HasValue) ed.PutFloat("mobile_scale", Math.Clamp(tomlScale.Value, 0.6f, 2.8f));
             if (tomlOpacity.HasValue) ed.PutFloat("mobile_opacity", Math.Clamp(tomlOpacity.Value, 0.2f, 1.0f));
             if (tomlStick.HasValue) ed.PutFloat("mobile_stick_scale", Math.Clamp(tomlStick.Value, 0.5f, 2.0f));
+            if (tomlFloatingStick.HasValue) ed.PutBoolean("mobile_floating_stick", tomlFloatingStick.Value);
             if (tomlUiScale.HasValue) ed.PutFloat("gui_scale", Math.Clamp(tomlUiScale.Value, 0.5f, 2.0f));
             ed.PutLong("mobile_last_launcher_edit_ticks", cfgTicks);
             ed.Apply();
@@ -546,28 +567,31 @@ public sealed class HudPreviewCanvas : View
         DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 75f * uiZone, 240f * uiZone, 68f * uiZone, 360f * uiZone, "HUD");
         DrawSafeZone(canvas, stage, s, _state.ViewportSize.X * 0.25f, _state.ViewportSize.Y - 76f * uiZone, _state.ViewportSize.X * 0.50f, 68f * uiZone, "HOTBAR");
 
-        // Top center utility preview (ESC EDIT HIDE KEYB)
-        var topW = 44f * _state.ControlsScale;
-        var editW = 48f * _state.ControlsScale;
-        var hideW = 48f * _state.ControlsScale;
-        var utilH = 26f * _state.ControlsScale;
-        var gap = 8f * _state.ControlsScale;
-        var totalUtil = topW + editW + hideW + topW + gap * 3f;
+        // Top center utility preview (ESC EDIT HIDE KB MORE)
+        var uScale = MobileControlsLayoutCodec.ComputeLayoutScale(_state.ViewportSize, _state.ControlsScale);
+        var escW = 54f * uScale;
+        var editW = 58f * uScale;
+        var hideW = 58f * uScale;
+        var kbW = 46f * uScale;
+        var moreW = 60f * uScale;
+        var utilH = 28f * uScale;
+        var gap = 7f * uScale;
+        var totalUtil = escW + editW + hideW + kbW + moreW + gap * 4f;
         var ux = (_state.ViewportSize.X - totalUtil) / 2f;
-        var uy = 4f * _state.ControlsScale;
-        string[] utils = ["ESC", "EDIT", "HIDE", "KEYB"];
-        float[] widths = [topW, editW, hideW, topW];
+        var uy = 4f * uScale;
+        string[] utils = ["ESC", "EDIT", "HIDE", "KB", "MORE"];
+        float[] widths = [escW, editW, hideW, kbW, moreW];
         for (int i = 0; i < utils.Length; i++)
         {
             var r = new RectF(stage.Left + ux * s, stage.Top + uy * s, stage.Left + (ux + widths[i]) * s, stage.Top + (uy + utilH) * s);
             _paint.SetStyle(Paint.Style.Fill);
-            _paint.Color = Color.Argb(140, 35, 39, 52);
-            canvas.DrawRoundRect(r, r.Height() / 2f, r.Height() / 2f, _paint);
+            _paint.Color = Color.Argb(155, 14, 18, 26);
+            canvas.DrawRoundRect(r, 4f, 4f, _paint);
             _paint.SetStyle(Paint.Style.Stroke);
-            _paint.Color = Color.Argb(140, 170, 175, 195);
-            canvas.DrawRoundRect(r, r.Height() / 2f, r.Height() / 2f, _paint);
-            _textPaint.Color = Color.Argb(200, 235, 235, 240);
-            _textPaint.TextSize = Math.Clamp(Math.Min(r.Height() * 0.45f, r.Width() * 0.25f), 7f, 14f);
+            _paint.Color = Color.Argb(170, 140, 165, 200);
+            canvas.DrawRoundRect(r, 4f, 4f, _paint);
+            _textPaint.Color = Color.Argb(220, 235, 240, 248);
+            _textPaint.TextSize = Math.Clamp(Math.Min(r.Height() * 0.48f, r.Width() * 0.28f), 7f, 13f);
             _textPaint.TextAlign = Paint.Align.Center;
             canvas.DrawText(utils[i], r.CenterX(), r.CenterY() + _textPaint.TextSize * 0.35f, _textPaint);
             ux += widths[i] + gap;
@@ -578,7 +602,7 @@ public sealed class HudPreviewCanvas : View
         var stickPos = _state.StickCustomPosition ?? _state.StickDefaultPosition;
         var stickCenterX = stage.Left + (stickPos.X + _state.StickDiameter / 2f) * s;
         var stickCenterY = stage.Top + (stickPos.Y + _state.StickDiameter / 2f) * s;
-        var stickR = Math.Max(16f, 75f * _state.ControlsScale * _state.StickScale * s);
+        var stickR = Math.Max(16f, 70f * uScale * _state.StickScale * s);
         var knobR = stickR * 0.42f;
 
         _paint.SetStyle(Paint.Style.Fill);

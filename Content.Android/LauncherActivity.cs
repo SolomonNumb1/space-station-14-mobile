@@ -1811,6 +1811,40 @@ public sealed class LauncherActivity : Activity
         touchRow.AddView(touchToggleBtn);
         tuningCol.AddView(touchRow);
 
+        var floatingStick = prefs?.GetBoolean("mobile_floating_stick", true) ?? true;
+        var floatRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        floatRow.Background = LauncherTheme.CreateBox(LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
+        floatRow.SetGravity(GravityFlags.CenterVertical);
+        floatRow.SetPadding((int)(12 * density), (int)(8 * density), (int)(12 * density), (int)(8 * density));
+        floatRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            BottomMargin = (int)(6 * density)
+        };
+        var floatLabel = LauncherUiHelper.CreateBodyText(this, "Floating Dynamic Thumbstick", 12f, LauncherTheme.Foreground);
+        floatLabel.Typeface = Typeface.DefaultBold;
+        floatLabel.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        floatRow.AddView(floatLabel);
+        var floatToggleBtn = LauncherUiHelper.CreateButton(
+            this,
+            floatingStick ? "Enabled" : "Fixed",
+            floatingStick ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
+            Color.White,
+            null,
+            11f,
+            true,
+            28,
+            3f);
+        floatToggleBtn.Click += (_, _) =>
+        {
+            floatingStick = !floatingStick;
+            prefs?.Edit()?.PutBoolean("mobile_floating_stick", floatingStick)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
+            MainActivity.LaunchCVars["mobile.floating_stick"] = floatingStick ? "true" : "false";
+            floatToggleBtn.Text = floatingStick ? "Enabled" : "Fixed";
+            floatToggleBtn.Background = LauncherTheme.CreateBox(floatingStick ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
+        };
+        floatRow.AddView(floatToggleBtn);
+        tuningCol.AddView(floatRow);
+
         tuningCol.AddView(LauncherUiHelper.CreateSliderRow(
             this,
             "Controls Scale",
@@ -1821,7 +1855,7 @@ public sealed class LauncherActivity : Activity
             val =>
             {
                 state.ControlsScale = val;
-                state.StickDiameter = 75f * val * state.StickScale * 2f + 20f;
+                state.StickDiameter = MobileControlsLayoutCodec.ComputeStickDiameter(state.ViewportSize, val, state.StickScale);
                 prefs?.Edit()?.PutFloat("mobile_scale", val)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
                 MainActivity.LaunchCVars["mobile.controls_scale"] = val.ToString("F2", CultureInfo.InvariantCulture);
                 previewCanvas.Invalidate();
@@ -1852,7 +1886,7 @@ public sealed class LauncherActivity : Activity
             val =>
             {
                 state.StickScale = val;
-                state.StickDiameter = 75f * state.ControlsScale * val * 2f + 20f;
+                state.StickDiameter = MobileControlsLayoutCodec.ComputeStickDiameter(state.ViewportSize, state.ControlsScale, val);
                 prefs?.Edit()?.PutFloat("mobile_stick_scale", val)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
                 MainActivity.LaunchCVars["mobile.thumbstick_scale"] = val.ToString("F2", CultureInfo.InvariantCulture);
                 previewCanvas.Invalidate();
@@ -3332,6 +3366,8 @@ public sealed class LauncherActivity : Activity
         intent.PutExtra("cvar_raw_mobile.thumbstick_scale", stickScale.ToString("F2", CultureInfo.InvariantCulture));
         var touchEnabled = prefs.GetBoolean("mobile_touch_enabled", true);
         intent.PutExtra("cvar_raw_mobile.touch_controls", touchEnabled ? "true" : "false");
+        var floatingStick = prefs.GetBoolean("mobile_floating_stick", true);
+        intent.PutExtra("cvar_raw_mobile.floating_stick", floatingStick ? "true" : "false");
         var guiScale = prefs.GetFloat("gui_scale", 1.0f);
         intent.PutExtra("cvar_raw_display.uiScale", guiScale.ToString("F2", CultureInfo.InvariantCulture));
         if (prefs.Contains("mobile_layout"))

@@ -1041,7 +1041,7 @@ index c3ca7a240..24a9bd8a5 100644
          if (otherLayer.Shader is not { } shader)
              return;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Events.cs b/Robust.Client/Graphics/Clyde/Clyde.Events.cs
-index 029d12c5f..3ff4be22e 100644
+index 029d12c5f..6de57b351 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Events.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.Events.cs
 @@ -1,4 +1,4 @@
@@ -1050,7 +1050,43 @@ index 029d12c5f..3ff4be22e 100644
  #if EXCEPTION_TOLERANCE
  #define EXCEPTION_TOLERANCE_LOCAL
  using System;
-@@ -87,6 +87,9 @@ namespace Robust.Client.Graphics.Clyde
+@@ -6,6 +6,7 @@ using Robust.Shared.Log;
+ #endif
+ 
+ using System.Collections.Generic;
++using System.Numerics;
+ using OpenToolkit.Graphics.OpenGL4;
+ using Robust.Client.Input;
+ using Robust.Shared.Maths;
+@@ -43,13 +44,24 @@ namespace Robust.Client.Graphics.Clyde
+         {
+             switch (ev)
+             {
+-                case DEventKeyDown(var args):
++                case DEventKeyDown(var args, var isTouchSynthetic):
++                    if (isTouchSynthetic && UserInterface.Mobile.MobileControlsOverlay.IsSdlTouchMouseClaimedByHud)
++                        break;
+                     KeyDown?.Invoke(args);
+                     break;
+-                case DEventKeyUp(var args):
++                case DEventKeyUp(var args, var isTouchSynthetic):
++                    if (isTouchSynthetic && UserInterface.Mobile.MobileControlsOverlay.IsSdlTouchMouseClaimedByHud)
++                        break;
+                     KeyUp?.Invoke(args);
+                     break;
+-                case DEventMouseMove(var args):
++                case DEventMouseMove(var args, var isTouchSynthetic, var windowReg, var newPos):
++                    if (isTouchSynthetic && UserInterface.Mobile.MobileControlsOverlay.IsSdlTouchMouseClaimedByHud)
++                        break;
++                    if (windowReg != null)
++                    {
++                        windowReg.LastMousePos = newPos;
++                        _currentHoveredWindow = windowReg;
++                    }
+                     MouseMove?.Invoke(args);
+                     break;
+                 case DEventMouseEnterLeave(var args):
+@@ -87,17 +99,20 @@ namespace Robust.Client.Graphics.Clyde
                  case DEventInputModeChanged:
                      RaiseInputModeChanged();
                      break;
@@ -1060,7 +1096,34 @@ index 029d12c5f..3ff4be22e 100644
              }
          }
  
-@@ -163,9 +166,16 @@ namespace Robust.Client.Graphics.Clyde
+-        private void SendKeyUp(KeyEventArgs ev)
++        private void SendKeyUp(KeyEventArgs ev, bool isTouchSynthetic = false)
+         {
+-            _eventDispatchQueue.Enqueue(new DEventKeyUp(ev));
++            _eventDispatchQueue.Enqueue(new DEventKeyUp(ev, isTouchSynthetic));
+         }
+ 
+-        private void SendKeyDown(KeyEventArgs ev)
++        private void SendKeyDown(KeyEventArgs ev, bool isTouchSynthetic = false)
+         {
+-            _eventDispatchQueue.Enqueue(new DEventKeyDown(ev));
++            _eventDispatchQueue.Enqueue(new DEventKeyDown(ev, isTouchSynthetic));
+         }
+ 
+         private void SendScroll(MouseWheelEventArgs ev)
+@@ -148,9 +163,9 @@ namespace Robust.Client.Graphics.Clyde
+             _eventDispatchQueue.Enqueue(new DEventTextEditing(ev));
+         }
+ 
+-        private void SendMouseMove(MouseMoveEventArgs ev)
++        private void SendMouseMove(MouseMoveEventArgs ev, bool isTouchSynthetic = false, WindowReg? windowReg = null, Vector2 newPos = default)
+         {
+-            _eventDispatchQueue.Enqueue(new DEventMouseMove(ev));
++            _eventDispatchQueue.Enqueue(new DEventMouseMove(ev, isTouchSynthetic, windowReg, newPos));
+         }
+ 
+         private void SendMouseEnterLeave(MouseEnterLeaveEventArgs ev)
+@@ -163,12 +178,19 @@ namespace Robust.Client.Graphics.Clyde
              _eventDispatchQueue.Enqueue(new DEventInputModeChanged());
          }
  
@@ -1072,11 +1135,25 @@ index 029d12c5f..3ff4be22e 100644
          // D stands for Dispatch
          private abstract record DEventBase;
  
+-        private sealed record DEventKeyUp(KeyEventArgs Args) : DEventBase;
 +        private sealed record DEventTouchFinger(TouchFingerEventArgs Args) : DEventBase;
 +
-         private sealed record DEventKeyUp(KeyEventArgs Args) : DEventBase;
++        private sealed record DEventKeyUp(KeyEventArgs Args, bool IsTouchSynthetic) : DEventBase;
  
-         private sealed record DEventKeyDown(KeyEventArgs Args) : DEventBase;
+-        private sealed record DEventKeyDown(KeyEventArgs Args) : DEventBase;
++        private sealed record DEventKeyDown(KeyEventArgs Args, bool IsTouchSynthetic) : DEventBase;
+ 
+         private sealed record DEventScroll(MouseWheelEventArgs Args) : DEventBase;
+ 
+@@ -183,7 +205,7 @@ namespace Robust.Client.Graphics.Clyde
+         private sealed record DEventText(TextEnteredEventArgs Args) : DEventBase;
+         private sealed record DEventTextEditing(TextEditingEventArgs Args) : DEventBase;
+ 
+-        private sealed record DEventMouseMove(MouseMoveEventArgs Args) : DEventBase;
++        private sealed record DEventMouseMove(MouseMoveEventArgs Args, bool IsTouchSynthetic, WindowReg? Reg, Vector2 NewPos) : DEventBase;
+         private sealed record DEventMouseEnterLeave(MouseEnterLeaveEventArgs Args) : DEventBase;
+         private sealed record DEventInputModeChanged : DEventBase;
+     }
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs b/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
 index ee3addaa1..3d2dc0ac3 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.GLFeatures.cs
@@ -1704,7 +1781,7 @@ index 1dc619dc7..53d1d09cb 100644
  
                  return program;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs b/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
-index 787b9e459..0a7afb2a4 100644
+index 787b9e459..538aef43f 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.Windowing.cs
 @@ -1,4 +1,4 @@
@@ -1721,6 +1798,35 @@ index 787b9e459..0a7afb2a4 100644
          public event Action<WindowRequestClosedEventArgs>? CloseWindow;
          public event Action<WindowDestroyedEventArgs>? DestroyWindow;
          public event Action<WindowContentScaleEventArgs>? OnWindowScaleChanged;
+@@ -84,6 +85,28 @@ namespace Robust.Client.Graphics.Clyde
+             }
+         }
+ 
++        public void SetSyntheticMousePosition(ScreenCoordinates coords)
++        {
++            WindowReg? window = null;
++            foreach (var w in _windows)
++            {
++                if (w.Id == coords.Window)
++                {
++                    window = w;
++                    break;
++                }
++            }
++
++            window ??= _currentHoveredWindow ?? _mainWindow;
++            if (window == null)
++                return;
++
++            var prev = window.LastMousePos;
++            window.LastMousePos = coords.Position;
++            _currentHoveredWindow = window;
++            MouseMove?.Invoke(new MouseMoveEventArgs(coords.Position - prev, new ScreenCoordinates(coords.Position, window.Id)));
++        }
++
+         public uint? GetX11WindowId()
+         {
+             return _windowing?.WindowGetX11Id(_mainWindow!) ?? null;
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.cs b/Robust.Client/Graphics/Clyde/Clyde.cs
 index 7c870c3c9..07458a9dc 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.cs
@@ -1735,10 +1841,18 @@ index 7c870c3c9..07458a9dc 100644
                  GL.Enable(EnableCap.FramebufferSrgb);
                  CheckGlError();
 diff --git a/Robust.Client/Graphics/Clyde/ClydeHeadless.cs b/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
-index 5699046dc..507dbbed0 100644
+index 5699046dc..de69b0e46 100644
 --- a/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
 +++ b/Robust.Client/Graphics/Clyde/ClydeHeadless.cs
-@@ -64,6 +64,7 @@ namespace Robust.Client.Graphics.Clyde
+@@ -54,6 +54,7 @@ namespace Robust.Client.Graphics.Clyde
+         }
+ 
+         public ScreenCoordinates MouseScreenPosition => default;
++        public void SetSyntheticMousePosition(ScreenCoordinates coords) { }
+         public IClydeDebugInfo DebugInfo { get; } = new DummyDebugInfo();
+         public IClydeDebugStats DebugStats { get; } = new DummyDebugStats();
+ 
+@@ -64,6 +65,7 @@ namespace Robust.Client.Graphics.Clyde
          public event Action<KeyEventArgs>? KeyUp { add { } remove { } }
          public event Action<KeyEventArgs>? KeyDown { add { } remove { } }
          public event Action<MouseWheelEventArgs>? MouseWheel { add { } remove { } }
@@ -1885,7 +1999,7 @@ index 75211d3ba..a0f5bee5a 100644
  void main()
  {
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
-index da4d28f69..b9ce90b1f 100644
+index da4d28f69..fe9127638 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.Event.cs
 @@ -1,9 +1,10 @@
@@ -1928,7 +2042,7 @@ index da4d28f69..b9ce90b1f 100644
              {
 +                if (ev is EventMouseMotion motion)
 +                {
-+                    if (pendingMotion != null && pendingMotion.WindowId != motion.WindowId)
++                    if (pendingMotion != null && (pendingMotion.WindowId != motion.WindowId || pendingMotion.IsTouchSynthetic != motion.IsTouchSynthetic))
 +                    {
 +                        FlushPendingMotion();
 +                    }
@@ -1975,13 +2089,14 @@ index da4d28f69..b9ce90b1f 100644
              _clyde.SendCloseWindow(window, new WindowRequestClosedEventArgs(window.Handle));
          }
  
-@@ -162,18 +206,45 @@ internal partial class Clyde
+@@ -162,23 +206,56 @@ internal partial class Clyde
                  return;
  
              var button = ConvertSdl3Button(ev.Button);
 +
              var key = Mouse.MouseButtonToKey(button);
-             EmitKeyEvent(key, ev.Type, false, ev.Mods, 0, 0);
+-            EmitKeyEvent(key, ev.Type, false, ev.Mods, 0, 0);
++            EmitKeyEvent(key, ev.Type, false, ev.Mods, 0, 0, ev.IsTouchSynthetic);
          }
  
 -        private void ProcessEventMouseMotion(EventMouseMotion ev)
@@ -2019,12 +2134,50 @@ index da4d28f69..b9ce90b1f 100644
  
              var newPos = new Vector2(ev.X, ev.Y) * windowReg.PixelRatio;
 -            var delta = new Vector2(ev.XRel, ev.YRel);
+-            windowReg.LastMousePos = newPos;
+-
+-            _clyde._currentHoveredWindow = windowReg;
 +            var delta = customDelta ?? new Vector2(ev.XRel, ev.YRel);
-             windowReg.LastMousePos = newPos;
++            if (!ev.IsTouchSynthetic)
++            {
++                windowReg.LastMousePos = newPos;
++                _clyde._currentHoveredWindow = windowReg;
++            }
  
-             _clyde._currentHoveredWindow = windowReg;
+-            _clyde.SendMouseMove(new MouseMoveEventArgs(delta, new ScreenCoordinates(newPos, windowReg.Id)));
++            _clyde.SendMouseMove(
++                new MouseMoveEventArgs(delta, new ScreenCoordinates(newPos, windowReg.Id)),
++                ev.IsTouchSynthetic,
++                windowReg,
++                newPos);
+         }
+ 
+         private void ProcessEventText(EventText ev)
+@@ -230,7 +307,7 @@ internal partial class Clyde
+             EmitKeyEvent(ConvertSdl3Scancode(ev.Scancode), ev.Type, ev.Repeat, ev.Mods, ev.Scancode, ev.Raw);
+         }
+ 
+-        private void EmitKeyEvent(Key key, ET type, bool repeat, SDL.SDL_Keymod mods, SDL.SDL_Scancode scancode, ushort rawCode)
++        private void EmitKeyEvent(Key key, ET type, bool repeat, SDL.SDL_Keymod mods, SDL.SDL_Scancode scancode, ushort rawCode, bool isTouchSynthetic = false)
+         {
+             var shift = (mods & SDL_Keymod.SDL_KMOD_SHIFT) != 0;
+             var alt = (mods & SDL_Keymod.SDL_KMOD_ALT) != 0;
+@@ -250,11 +327,11 @@ internal partial class Clyde
+             {
+                 case ET.SDL_EVENT_KEY_UP:
+                 case ET.SDL_EVENT_MOUSE_BUTTON_UP:
+-                    _clyde.SendKeyUp(ev);
++                    _clyde.SendKeyUp(ev, isTouchSynthetic);
+                     break;
+                 case ET.SDL_EVENT_KEY_DOWN:
+                 case ET.SDL_EVENT_MOUSE_BUTTON_DOWN:
+-                    _clyde.SendKeyDown(ev);
++                    _clyde.SendKeyDown(ev, isTouchSynthetic);
+                     break;
+             }
+         }
 diff --git a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
-index 1b6cdba42..af2cb75aa 100644
+index 1b6cdba42..1cb15cce4 100644
 --- a/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
 +++ b/Robust.Client/Graphics/Clyde/Windowing/Sdl3.RawEvent.cs
 @@ -1,4 +1,4 @@
@@ -2067,7 +2220,43 @@ index 1b6cdba42..af2cb75aa 100644
          private void ProcessSdl3EventMouseWheel(in SDL.SDL_MouseWheelEvent ev)
          {
              SendEvent(new EventWheel { WindowId = ev.windowID, XOffset = ev.x, YOffset = ev.y });
-@@ -279,6 +299,17 @@ internal partial class Clyde
+@@ -94,7 +114,8 @@ internal partial class Clyde
+                 WindowId = ev.windowID,
+                 Type = ev.type,
+                 Button = ev.button,
+-                Mods = mods
++                Mods = mods,
++                IsTouchSynthetic = unchecked((uint)ev.which) == uint.MaxValue
+             });
+         }
+ 
+@@ -106,7 +127,8 @@ internal partial class Clyde
+                 X = ev.x,
+                 Y = ev.y,
+                 XRel = ev.xrel,
+-                YRel = ev.yrel
++                YRel = ev.yrel,
++                IsTouchSynthetic = unchecked((uint)ev.which) == uint.MaxValue
+             });
+         }
+ 
+@@ -208,6 +230,7 @@ internal partial class Clyde
+             public float Y;
+             public float XRel;
+             public float YRel;
++            public bool IsTouchSynthetic;
+         }
+ 
+         private sealed class EventMouseButton : EventBase
+@@ -216,6 +239,7 @@ internal partial class Clyde
+             public ET Type;
+             public byte Button;
+             public SDL.SDL_Keymod Mods;
++            public bool IsTouchSynthetic;
+         }
+ 
+         private sealed class EventText : EventBase
+@@ -279,6 +303,17 @@ internal partial class Clyde
  
          private sealed class EventKeyMapChanged : EventBase;
  
@@ -2332,7 +2521,7 @@ index 707e9cb04..37f7eb4d8 100644
          {
              var advanceTotal = Vector2.Zero;
 diff --git a/Robust.Client/Graphics/IClydeInternal.cs b/Robust.Client/Graphics/IClydeInternal.cs
-index 388522f31..6d889cfb5 100644
+index 388522f31..151a9de58 100644
 --- a/Robust.Client/Graphics/IClydeInternal.cs
 +++ b/Robust.Client/Graphics/IClydeInternal.cs
 @@ -32,6 +32,7 @@ namespace Robust.Client.Graphics
@@ -2343,6 +2532,15 @@ index 388522f31..6d889cfb5 100644
          event Action<WindowRequestClosedEventArgs> CloseWindow;
          event Action<WindowDestroyedEventArgs> DestroyWindow;
  
+@@ -49,6 +50,8 @@ namespace Robust.Client.Graphics
+         /// </summary>
+         ScreenCoordinates MouseScreenPosition { get; }
+ 
++        void SetSyntheticMousePosition(ScreenCoordinates coords);
++
+         IClydeDebugInfo DebugInfo { get; }
+ 
+         IClydeDebugStats DebugStats { get; }
 diff --git a/Robust.Client/Graphics/RSI/RSI.State.cs b/Robust.Client/Graphics/RSI/RSI.State.cs
 index 87b3f7db3..8f6f9f528 100644
 --- a/Robust.Client/Graphics/RSI/RSI.State.cs
@@ -2380,7 +2578,7 @@ index 87b3f7db3..8f6f9f528 100644
  
              /// <summary>
 diff --git a/Robust.Client/Input/InputManager.cs b/Robust.Client/Input/InputManager.cs
-index 2ed826b59..d3df1ce30 100644
+index 2ed826b59..4637e9917 100644
 --- a/Robust.Client/Input/InputManager.cs
 +++ b/Robust.Client/Input/InputManager.cs
 @@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
@@ -2391,54 +2589,40 @@ index 2ed826b59..d3df1ce30 100644
  using Robust.Shared.Collections;
  using Robust.Shared.Console;
  using Robust.Shared.ContentPack;
-@@ -235,6 +236,46 @@ namespace Robust.Client.Input
+@@ -235,6 +236,32 @@ namespace Robust.Client.Input
                  return;
              }
  
-+            if (OperatingSystem.IsAndroid() && MobileControlsOverlay.IsSecondaryActive && args.Key == Key.MouseLeft)
++            var resetExamAfterBind = false;
++            var resetPullAfterBind = false;
++            var resetAltAfterBind = false;
++
++            if (OperatingSystem.IsAndroid() && args.Key == Key.MouseLeft)
 +            {
-+                var isUI = _uiMgr.MouseGetControl(MouseScreenPosition) != null;
-+                if (!isUI)
++                var hitControl = _uiMgr.MouseGetControl(MouseScreenPosition);
++                var isWorld = hitControl == null || hitControl is UserInterface.CustomControls.IViewportControl;
++                var isHudButton = hitControl is PojavActionButton;
++
++                if (MobileControlsOverlay.IsSecondaryActive && !isHudButton)
 +                {
 +                    args = new KeyEventArgs(Key.MouseRight, args.IsRepeat, args.Alt, args.Control, args.Shift, args.System, args.ScanCode, args.RawCode, args.AltGr);
 +                    MobileControlsOverlay.ResetSecondaryMode();
 +                }
-+            }
 +
-+            var resetExamAfterBind = false;
-+            if (OperatingSystem.IsAndroid() && MobileControlsOverlay.IsExamActive && args.Key == Key.MouseLeft)
-+            {
-+                var isUI = _uiMgr.MouseGetControl(MouseScreenPosition) != null;
-+                if (!isUI)
-+                {
++                if (MobileControlsOverlay.IsExamActive && isWorld)
 +                    resetExamAfterBind = true;
-+                }
-+            }
 +
-+            var resetPullAfterBind = false;
-+            if (OperatingSystem.IsAndroid() && MobileControlsOverlay.IsPullActive && args.Key == Key.MouseLeft)
-+            {
-+                var isUI = _uiMgr.MouseGetControl(MouseScreenPosition) != null;
-+                if (!isUI)
-+                {
++                if (MobileControlsOverlay.IsPullActive && isWorld)
 +                    resetPullAfterBind = true;
-+                }
-+            }
 +
-+            var resetAltAfterBind = false;
-+            if (OperatingSystem.IsAndroid() && MobileControlsOverlay.IsAltActive && args.Key == Key.MouseLeft)
-+            {
-+                var isUI = _uiMgr.MouseGetControl(MouseScreenPosition) != null;
-+                if (!isUI)
-+                {
++                if (MobileControlsOverlay.IsAltActive && isWorld)
 +                    resetAltAfterBind = true;
-+                }
 +            }
 +
              _keysPressed[(int)args.Key] = true;
  
              PackedKeyCombo matchedCombo = default;
-@@ -267,9 +308,13 @@ namespace Robust.Client.Input
+@@ -267,9 +294,13 @@ namespace Robust.Client.Input
                      }
                      else if (PackedIsSubPattern(matchedCombo, binding.PackedKeyCombo))
                      {
@@ -2453,7 +2637,7 @@ index 2ed826b59..d3df1ce30 100644
                          }
                          else
                          {
-@@ -301,6 +346,13 @@ namespace Robust.Client.Input
+@@ -301,6 +332,13 @@ namespace Robust.Client.Input
                      break;
                  }
              }
@@ -2467,7 +2651,7 @@ index 2ed826b59..d3df1ce30 100644
          }
  
          private bool RaiseRawKeyInput(KeyEventArgs args, IRawInputControl rawInput, RawKeyAction action)
-@@ -329,6 +381,11 @@ namespace Robust.Client.Input
+@@ -329,6 +367,11 @@ namespace Robust.Client.Input
                  return;
              }
  
@@ -3096,10 +3280,10 @@ index 29c54bc48..a21a747e4 100644
  
 diff --git a/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs
 new file mode 100644
-index 000000000..60f778ee6
+index 000000000..90db6ea90
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.ServerLayout.cs
-@@ -0,0 +1,627 @@
+@@ -0,0 +1,628 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Globalization;
@@ -3128,7 +3312,8 @@ index 000000000..60f778ee6
 +        "edit",
 +        "hide",
 +        "esc",
-+        "keyb"
++        "keyb",
++        "more"
 +    };
 +
 +    private static readonly JsonSerializerOptions JsonOptions = new()
@@ -3729,10 +3914,10 @@ index 000000000..60f778ee6
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
 new file mode 100644
-index 000000000..655ed9eee
+index 000000000..6f0a8369e
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
-@@ -0,0 +1,1205 @@
+@@ -0,0 +1,1531 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Globalization;
@@ -3764,9 +3949,10 @@ index 000000000..655ed9eee
 +    [Dependency] private readonly IClyde _clyde = default!;
 +    [Dependency] private readonly IResourceManager _res = default!;
 +    [Dependency] private readonly IBaseClient _client = default!;
-+
++    [Dependency] private readonly IInputManager _inputManager = default!;
 +
 +    public static bool IsEditMode { get; private set; }
++    public static bool IsSdlTouchMouseClaimedByHud { get; private set; }
 +
 +    private readonly VirtualThumbstick _thumbstick;
 +    public static bool IsSecondaryActive { get; set; }
@@ -3834,6 +4020,7 @@ index 000000000..655ed9eee
 +
 +    private readonly PojavActionButton _useButton;
 +    private readonly PojavActionButton _interactButton;
++    private readonly PojavActionButton _combatButton;
 +    private readonly PojavActionButton _secButton;
 +    private readonly PojavActionButton _handButton;
 +    private readonly PojavActionButton _dropButton;
@@ -3842,19 +4029,31 @@ index 000000000..655ed9eee
 +    private readonly PojavActionButton _throwButton;
 +
 +    private readonly Dictionary<long, Control> _claimedTouches = new();
-+
-+
++    private readonly HashSet<long> _allActiveFingers = new();
++    private readonly Dictionary<long, Vector2> _worldFingerPositions = new();
++    private long? _sdlTouchMouseFingerId;
++    private long? _syntheticWorldFingerId;
++    private bool _isPinching;
++    private long _pinchFingerA;
++    private long _pinchFingerB;
++    private float _pinchLastTriggerDist;
 +
 +    private readonly PojavActionButton _escButton;
 +    private readonly PojavActionButton _keybButton;
 +    private readonly PojavActionButton _editButton;
 +    private readonly PojavActionButton _hideButton;
++    private readonly PojavActionButton _moreButton;
++
++    private readonly Control _quickDrawerContainer;
++    private readonly List<PojavActionButton> _quickDrawerButtons = new();
++    private bool _quickDrawerOpen;
 +
 +    private readonly Control _clusterContainer;
 +    private readonly Control _topUtilityContainer;
 +    private readonly Control _editorBarContainer;
 +    private readonly Label _editorBanner;
 +    private readonly Button _addBtn;
++    private readonly Button _floatStickBtn;
 +    private readonly Button _scaleMinusBtn;
 +    private readonly Button _scalePlusBtn;
 +    private readonly Button _resetBtn;
@@ -3924,7 +4123,7 @@ index 000000000..655ed9eee
 +        _thumbstick.OnPositionChanged += SaveLayout;
 +        _thumbstick.OnStickSteering += () =>
 +        {
-+            if (IsExamActive || IoCManager.Resolve<IInputManager>().IsKeyDown(Keyboard.Key.Shift))
++            if (IsExamActive || _inputManager.IsKeyDown(Keyboard.Key.Shift))
 +            {
 +                ResetExamMode();
 +            }
@@ -3955,6 +4154,7 @@ index 000000000..655ed9eee
 +
 +        _useButton = CreateButton("USE", Keyboard.Key.Z, id: "use", accent: new Color(0, 180, 216));
 +        _interactButton = CreateButton("INTER", Keyboard.Key.E, id: "inter", accent: new Color(46, 204, 113));
++        _combatButton = CreateButton("CMBT", Keyboard.Key.Num1, id: "cmbt", accent: new Color(231, 76, 60));
 +        _secButton = CreateButton("SEC", null, PojavSpecialAction.Secondary, id: "sec", accent: new Color(230, 126, 34), isToggle: true);
 +        _secButton.OnPressed = () =>
 +        {
@@ -3962,7 +4162,7 @@ index 000000000..655ed9eee
 +        };
 +        _staticSecButton = _secButton;
 +        _handButton = CreateButton("HAND", Keyboard.Key.X, id: "hand", accent: new Color(243, 156, 18));
-+        _dropButton = CreateButton("DROP", Keyboard.Key.Q, id: "drop", accent: new Color(231, 76, 60));
++        _dropButton = CreateButton("DROP", Keyboard.Key.Q, id: "drop", accent: new Color(224, 86, 86));
 +        _altButton = CreateButton("ALT", Keyboard.Key.Alt, id: "alt", accent: new Color(241, 196, 15), isToggle: true);
 +        _altButton.OnPressed = () =>
 +        {
@@ -4017,6 +4217,10 @@ index 000000000..655ed9eee
 +        _addBtn.OnPressed += _ => OpenAddButtonDialog();
 +        barLayout.AddChild(_addBtn);
 +
++        _floatStickBtn = new Button { Text = "STICK: FLOAT" };
++        _floatStickBtn.OnPressed += _ => ToggleFloatingStick();
++        barLayout.AddChild(_floatStickBtn);
++
 +        _scaleMinusBtn = new Button { Text = "SCALE -" };
 +        _scaleMinusBtn.OnPressed += _ => AdjustScale(-0.1f);
 +        barLayout.AddChild(_scaleMinusBtn);
@@ -4045,14 +4249,37 @@ index 000000000..655ed9eee
 +        };
 +        AddChild(_topUtilityContainer);
 +
-+        _escButton = CreateUtilityButton("ESC", Keyboard.Key.Escape, id: "esc");
-+        _keybButton = CreateUtilityButton("KEYB", null, PojavSpecialAction.KeyboardToggle, id: "keyb");
++        _quickDrawerContainer = new Control
++        {
++            Visible = false,
++            MouseFilter = MouseFilterMode.Ignore,
++            HorizontalExpand = true,
++            VerticalExpand = true
++        };
++        AddChild(_quickDrawerContainer);
 +
-+        _editButton = CreateUtilityButton("EDIT", null, PojavSpecialAction.Custom, id: "edit");
++        _escButton = CreateUtilityButton("ESC", Keyboard.Key.Escape, id: "esc", accent: new Color(160, 175, 195));
++        _keybButton = CreateUtilityButton("KB", null, PojavSpecialAction.KeyboardToggle, id: "keyb", accent: new Color(130, 180, 230));
++
++        _editButton = CreateUtilityButton("EDIT", null, PojavSpecialAction.Custom, id: "edit", accent: new Color(241, 196, 15));
 +        _editButton.OnPressed = ToggleEditMode;
 +
-+        _hideButton = CreateUtilityButton("HIDE", null, PojavSpecialAction.Custom, id: "hide");
++        _hideButton = CreateUtilityButton("HIDE", null, PojavSpecialAction.Custom, id: "hide", accent: new Color(160, 175, 195));
 +        _hideButton.OnPressed = ToggleControlsVisibility;
++
++        _moreButton = CreateUtilityButton("MORE", null, PojavSpecialAction.Custom, id: "more", accent: new Color(0, 180, 216));
++        _moreButton.OnPressed = () => SetQuickDrawerOpen(!_quickDrawerOpen);
++
++        CreateQuickDrawerButton("CHAT", Keyboard.Key.T, PojavSpecialAction.ChatAndKeyboard, new Color(52, 152, 219), autoClose: true);
++        CreateQuickDrawerButton("ROT", Keyboard.Key.R, PojavSpecialAction.None, new Color(243, 156, 18), autoClose: true);
++        CreateQuickDrawerButton("STOP", Keyboard.Key.H, PojavSpecialAction.None, new Color(155, 89, 182), autoClose: true);
++        CreateQuickDrawerButton("INV", Keyboard.Key.I, PojavSpecialAction.None, new Color(26, 188, 156), autoClose: true);
++        CreateQuickDrawerButton("CRFT", Keyboard.Key.G, PojavSpecialAction.None, new Color(230, 126, 34), autoClose: true);
++        CreateQuickDrawerButton("CHAR", Keyboard.Key.U, PojavSpecialAction.None, new Color(120, 170, 230), autoClose: true);
++        CreateQuickDrawerButton("EMOT", Keyboard.Key.Y, PojavSpecialAction.None, new Color(241, 196, 15), autoClose: true);
++        CreateQuickDrawerButton("Z+", Keyboard.Key.NumpadNum6, PojavSpecialAction.None, new Color(46, 204, 113), autoClose: false);
++        CreateQuickDrawerButton("Z-", Keyboard.Key.NumpadNum4, PojavSpecialAction.None, new Color(46, 204, 113), autoClose: false);
++        CreateQuickDrawerButton("1:1", Keyboard.Key.NumpadNum5, PojavSpecialAction.None, new Color(160, 175, 195), autoClose: true);
 +
 +        AddChild(_modalOverlay);
 +
@@ -4157,6 +4384,7 @@ index 000000000..655ed9eee
 +
 +        LoadSavedLayout();
 +        UpdateStyling();
++        _cfg.OnValueChanged(CVars.MobileFloatingStick, _ => UpdateStyling());
 +        InitializeServerLayoutPrompt();
 +        DumpMobileDebugInfo();
 +    }
@@ -4182,11 +4410,60 @@ index 000000000..655ed9eee
 +        return btn;
 +    }
 +
-+    private PojavActionButton CreateUtilityButton(string text, Keyboard.Key? actionKey = null, PojavSpecialAction special = PojavSpecialAction.None, string id = "")
++    private PojavActionButton CreateUtilityButton(
++        string text,
++        Keyboard.Key? actionKey = null,
++        PojavSpecialAction special = PojavSpecialAction.None,
++        string id = "",
++        Color? accent = null,
++        bool isToggle = false)
 +    {
-+        var btn = new PojavActionButton(text, actionKey, special, id, isCustom: false);
++        var btn = new PojavActionButton(text, actionKey, special, id, isCustom: false)
++        {
++            IsPill = true,
++            IdleDimMultiplier = 0.78f,
++            AccentColor = accent ?? new Color(160, 175, 195),
++            IsToggle = isToggle
++        };
 +        _topUtilityContainer.AddChild(btn);
 +        return btn;
++    }
++
++    private PojavActionButton CreateQuickDrawerButton(
++        string text,
++        Keyboard.Key? actionKey,
++        PojavSpecialAction special,
++        Color accent,
++        bool autoClose)
++    {
++        var btn = new PojavActionButton(text, actionKey, special, $"quick_{text.ToLowerInvariant()}", isCustom: false)
++        {
++            IsPill = true,
++            IdleDimMultiplier = 0.92f,
++            AccentColor = accent
++        };
++        if (autoClose)
++        {
++            btn.OnReleased = () => SetQuickDrawerOpen(false);
++        }
++        _quickDrawerButtons.Add(btn);
++        _quickDrawerContainer.AddChild(btn);
++        return btn;
++    }
++
++    private void SetQuickDrawerOpen(bool open)
++    {
++        _quickDrawerOpen = open && !_controlsHidden && !IsEditMode;
++        _quickDrawerContainer.Visible = _quickDrawerOpen;
++        _moreButton.IsToggled = _quickDrawerOpen;
++        InvalidateArrange();
++    }
++
++    private void ToggleFloatingStick()
++    {
++        var next = !_cfg.GetCVar(CVars.MobileFloatingStick);
++        _cfg.SetCVar(CVars.MobileFloatingStick, next);
++        UpdateStyling();
 +    }
 +
 +    private void SetDialogKey(string keyName)
@@ -4289,7 +4566,7 @@ index 000000000..655ed9eee
 +            return;
 +
 +        var btn = _currentEditingButton;
-+        if (btn == _editButton || btn == _hideButton || btn == _escButton || btn == _keybButton)
++        if (btn == _editButton || btn == _hideButton || btn == _escButton || btn == _keybButton || btn == _moreButton)
 +            return;
 +
 +        _deletedButtonIds.Add(btn.Id);
@@ -4372,6 +4649,8 @@ index 000000000..655ed9eee
 +    {
 +        IsEditMode = !IsEditMode;
 +        System.Console.WriteLine($"[MobileEdit] ToggleEditMode now={IsEditMode} buttons={_allButtons.Count}");
++        ReleaseAllTouchState();
++        SetQuickDrawerOpen(false);
 +        MouseFilter = IsEditMode ? MouseFilterMode.Stop : MouseFilterMode.Ignore;
 +        _editorBarContainer.Visible = IsEditMode;
 +        _editButton.Text = IsEditMode ? "DONE" : "EDIT";
@@ -4451,37 +4730,123 @@ index 000000000..655ed9eee
 +        _controlsHidden = !_controlsHidden;
 +        _clusterContainer.Visible = !_controlsHidden;
 +        _editButton.Visible = !_controlsHidden;
++        _moreButton.Visible = !_controlsHidden;
++        if (_controlsHidden)
++            SetQuickDrawerOpen(false);
 +        _hideButton.Text = _controlsHidden ? "SHOW" : "HIDE";
 +
 +        if (_controlsHidden)
 +        {
-+            _thumbstick.ReleaseStick();
-+            foreach (var btn in _allButtons)
-+            {
-+                btn.Release();
-+            }
++            ReleaseAllTouchState();
 +        }
++    }
++
++    private void ReleaseAllTouchState()
++    {
++        _claimedTouches.Clear();
++        _allActiveFingers.Clear();
++        _worldFingerPositions.Clear();
++        _sdlTouchMouseFingerId = null;
++        IsSdlTouchMouseClaimedByHud = false;
++        _isPinching = false;
++
++        if (_syntheticWorldFingerId != null)
++        {
++            _syntheticWorldFingerId = null;
++            _inputManager.KeyUp(new KeyEventArgs(Keyboard.Key.MouseLeft, false, false, false, false, false, 0));
++        }
++
++        _thumbstick.ReleaseStick();
++        foreach (var btn in _allButtons)
++            btn.Release();
++        foreach (var btn in _quickDrawerButtons)
++            btn.Release();
++    }
++
++    private bool IsWorldCoordinate(ScreenCoordinates coords)
++    {
++        var hit = _uiMgr.MouseGetControl(coords);
++        return hit == null || hit is CustomControls.IViewportControl;
++    }
++
++    private bool IsInFloatingStickZone(ScreenCoordinates coords)
++    {
++        if (!_thumbstick.FloatingMode || Size.X <= 0f || Size.Y <= 0f)
++            return false;
++
++        var uiScale = MathF.Max(0.1f, UIScale);
++        var local = coords.Position / uiScale;
++        if (local.X < Size.X * 0.035f || local.X > Size.X * 0.40f)
++            return false;
++        if (local.Y < Size.Y * 0.34f || local.Y > Size.Y * 0.90f)
++            return false;
++
++        return IsWorldCoordinate(coords);
++    }
++
++    private void PulseKey(Keyboard.Key key)
++    {
++        _inputManager.KeyDown(new KeyEventArgs(key, false, false, false, false, false, 0));
++        _inputManager.KeyUp(new KeyEventArgs(key, false, false, false, false, false, 0));
 +    }
 +
 +    public bool HandleTouch(TouchFingerEventArgs args)
 +    {
 +        if (!VisibleInTree)
++        {
++            ReleaseAllTouchState();
 +            return false;
++        }
 +
 +        if (_modalOverlay.Visible || IsEditMode)
++        {
++            ReleaseAllTouchState();
 +            return false;
++        }
 +
 +        switch (args.Action)
 +        {
 +            case TouchFingerAction.Down:
 +            {
-+                var stickPos = args.Coordinates.Position / _thumbstick.UIScale - _thumbstick.GlobalPosition;
-+                if (_thumbstick.VisibleInTree && _thumbstick.HasPoint(stickPos))
++                if (_allActiveFingers.Count == 0)
++                    _sdlTouchMouseFingerId = args.FingerId;
++                _allActiveFingers.Add(args.FingerId);
++
++                PojavActionButton[] topBtns = [_editButton, _hideButton, _escButton, _keybButton, _moreButton];
++                foreach (var btn in topBtns)
 +                {
-+                    _claimedTouches[args.FingerId] = _thumbstick;
-+                    _thumbstick.OnTouchDown(args.FingerId, stickPos);
-+                    return true;
++                    var btnPos = args.Coordinates.Position / btn.UIScale - btn.GlobalPosition;
++                    if (btn.VisibleInTree && btn.HasPoint(btnPos))
++                    {
++                        _claimedTouches[args.FingerId] = btn;
++                        if (args.FingerId == _sdlTouchMouseFingerId)
++                            IsSdlTouchMouseClaimedByHud = true;
++                        btn.OnTouchDown(args.FingerId);
++                        return true;
++                    }
 +                }
++
++                if (_quickDrawerOpen && _quickDrawerContainer.VisibleInTree)
++                {
++                    for (int i = _quickDrawerButtons.Count - 1; i >= 0; i--)
++                    {
++                        var qbtn = _quickDrawerButtons[i];
++                        var btnPos = args.Coordinates.Position / qbtn.UIScale - qbtn.GlobalPosition;
++                        if (qbtn.VisibleInTree && qbtn.HasPoint(btnPos))
++                        {
++                            _claimedTouches[args.FingerId] = qbtn;
++                            if (args.FingerId == _sdlTouchMouseFingerId)
++                                IsSdlTouchMouseClaimedByHud = true;
++                            qbtn.OnTouchDown(args.FingerId);
++                            return true;
++                        }
++                    }
++
++                    SetQuickDrawerOpen(false);
++                }
++
++                if (_controlsHidden)
++                    return false;
 +
 +                for (int i = _allButtons.Count - 1; i >= 0; i--)
 +                {
@@ -4490,21 +4855,68 @@ index 000000000..655ed9eee
 +                    if (btn.VisibleInTree && btn.HasPoint(btnPos))
 +                    {
 +                        _claimedTouches[args.FingerId] = btn;
++                        if (args.FingerId == _sdlTouchMouseFingerId)
++                            IsSdlTouchMouseClaimedByHud = true;
 +                        btn.OnTouchDown(args.FingerId);
 +                        return true;
 +                    }
 +                }
 +
-+                PojavActionButton[] topBtns = [_editButton, _hideButton, _escButton, _keybButton];
-+                foreach (var btn in topBtns)
++                if (_thumbstick.VisibleInTree && !_thumbstick.IsPressed)
 +                {
-+                    var btnPos = args.Coordinates.Position / btn.UIScale - btn.GlobalPosition;
-+                    if (btn.VisibleInTree && btn.HasPoint(btnPos))
++                    var stickPos = args.Coordinates.Position / _thumbstick.UIScale - _thumbstick.GlobalPosition;
++                    var directHit = _thumbstick.HasPoint(stickPos);
++                    var floatingHit = !directHit && IsInFloatingStickZone(args.Coordinates);
++                    if (directHit || floatingHit)
 +                    {
-+                        _claimedTouches[args.FingerId] = btn;
-+                        btn.OnTouchDown(args.FingerId);
++                        _claimedTouches[args.FingerId] = _thumbstick;
++                        if (args.FingerId == _sdlTouchMouseFingerId)
++                            IsSdlTouchMouseClaimedByHud = true;
++                        _thumbstick.OnTouchDown(args.FingerId, stickPos, anchorAtTouch: floatingHit);
 +                        return true;
 +                    }
++                }
++
++                _worldFingerPositions[args.FingerId] = args.Coordinates.Position;
++
++                // Two unclaimed fingers over the open world engage smooth Pinch-to-Zoom.
++                if (_worldFingerPositions.Count == 2 && IsWorldCoordinate(args.Coordinates))
++                {
++                    long? firstFinger = null;
++                    Vector2 firstPos = default;
++                    foreach (var kv in _worldFingerPositions)
++                    {
++                        if (kv.Key != args.FingerId)
++                        {
++                            firstFinger = kv.Key;
++                            firstPos = kv.Value;
++                            break;
++                        }
++                    }
++
++                    if (firstFinger.HasValue)
++                    {
++                        if (_syntheticWorldFingerId != null)
++                        {
++                            _syntheticWorldFingerId = null;
++                            _inputManager.KeyUp(new KeyEventArgs(Keyboard.Key.MouseLeft, false, false, false, false, false, 0));
++                        }
++                        _isPinching = true;
++                        _pinchFingerA = firstFinger.Value;
++                        _pinchFingerB = args.FingerId;
++                        _pinchLastTriggerDist = MathF.Max(24f, Vector2.Distance(firstPos, args.Coordinates.Position));
++                        return true;
++                    }
++                }
++
++                // Multi-touch Twin-Stick: when another finger (e.g. thumbstick) owns SDL touch-mouse,
++                // let a second finger still aim and tap/fire in the world or UI!
++                if (args.FingerId != _sdlTouchMouseFingerId && _syntheticWorldFingerId == null)
++                {
++                    _syntheticWorldFingerId = args.FingerId;
++                    (_clyde as IClydeInternal)?.SetSyntheticMousePosition(args.Coordinates);
++                    _inputManager.KeyDown(new KeyEventArgs(Keyboard.Key.MouseLeft, false, false, false, false, false, 0));
++                    return true;
 +                }
 +
 +                return false;
@@ -4522,12 +4934,62 @@ index 000000000..655ed9eee
 +                    return true;
 +                }
 +
++                if (_worldFingerPositions.ContainsKey(args.FingerId))
++                {
++                    _worldFingerPositions[args.FingerId] = args.Coordinates.Position;
++
++                    if (_isPinching && (args.FingerId == _pinchFingerA || args.FingerId == _pinchFingerB))
++                    {
++                        if (_worldFingerPositions.TryGetValue(_pinchFingerA, out var posA) &&
++                            _worldFingerPositions.TryGetValue(_pinchFingerB, out var posB))
++                        {
++                            var dist = Vector2.Distance(posA, posB);
++                            if (_pinchLastTriggerDist > 24f && dist > 16f)
++                            {
++                                var ratio = dist / _pinchLastTriggerDist;
++                                if (ratio >= 1.25f)
++                                {
++                                    PulseKey(Keyboard.Key.NumpadNum6);
++                                    _pinchLastTriggerDist = dist;
++                                }
++                                else if (ratio <= 0.80f)
++                                {
++                                    PulseKey(Keyboard.Key.NumpadNum4);
++                                    _pinchLastTriggerDist = dist;
++                                }
++                            }
++                        }
++                        return true;
++                    }
++
++                    if (_syntheticWorldFingerId == args.FingerId)
++                    {
++                        (_clyde as IClydeInternal)?.SetSyntheticMousePosition(args.Coordinates);
++                        return true;
++                    }
++                }
++
 +                return false;
 +            }
 +
 +            case TouchFingerAction.Up:
 +            case TouchFingerAction.Cancel:
 +            {
++                _allActiveFingers.Remove(args.FingerId);
++                _worldFingerPositions.Remove(args.FingerId);
++
++                if (args.FingerId == _sdlTouchMouseFingerId)
++                {
++                    _sdlTouchMouseFingerId = null;
++                    IsSdlTouchMouseClaimedByHud = false;
++                }
++
++                if (_allActiveFingers.Count == 0)
++                {
++                    _sdlTouchMouseFingerId = null;
++                    IsSdlTouchMouseClaimedByHud = false;
++                }
++
 +                if (_claimedTouches.Remove(args.FingerId, out var target))
 +                {
 +                    if (target is VirtualThumbstick stick)
@@ -4541,13 +5003,25 @@ index 000000000..655ed9eee
 +                    return true;
 +                }
 +
++                if (_isPinching && (args.FingerId == _pinchFingerA || args.FingerId == _pinchFingerB))
++                {
++                    _isPinching = false;
++                    return true;
++                }
++
++                if (_syntheticWorldFingerId == args.FingerId)
++                {
++                    _syntheticWorldFingerId = null;
++                    _inputManager.KeyUp(new KeyEventArgs(Keyboard.Key.MouseLeft, false, false, false, false, false, 0));
++                    return true;
++                }
++
 +                return false;
 +            }
 +        }
 +
 +        return false;
 +    }
-+
 +
 +    public void UpdateStyling()
 +    {
@@ -4556,6 +5030,12 @@ index 000000000..655ed9eee
 +
 +        var enabled = _cfg.GetCVar(CVars.MobileTouchControls);
 +        Visible = enabled;
++        if (!enabled)
++            ReleaseAllTouchState();
++
++        var floating = _cfg.GetCVar(CVars.MobileFloatingStick);
++        _thumbstick.FloatingMode = floating;
++        _floatStickBtn.Text = floating ? "STICK: FLOAT" : "STICK: FIXED";
 +    }
 +
 +    private void LoadSavedLayout()
@@ -4664,6 +5144,7 @@ index 000000000..655ed9eee
 +        _deletedButtonIds.Remove("hide");
 +        _deletedButtonIds.Remove("esc");
 +        _deletedButtonIds.Remove("keyb");
++        _deletedButtonIds.Remove("more");
 +
 +        for (int i = _allButtons.Count - 1; i >= 0; i--)
 +        {
@@ -4710,14 +5191,14 @@ index 000000000..655ed9eee
 +
 +        foreach (var delId in _deletedButtonIds)
 +        {
-+            if (delId == "edit" || delId == "hide" || delId == "esc" || delId == "keyb")
++            if (delId == "edit" || delId == "hide" || delId == "esc" || delId == "keyb" || delId == "more")
 +                continue;
 +            parts.Add($"del:{delId}");
 +        }
 +
 +        foreach (var btn in _allButtons)
 +        {
-+            if (btn == _editButton || btn == _hideButton || btn == _escButton || btn == _keybButton)
++            if (btn == _editButton || btn == _hideButton || btn == _escButton || btn == _keybButton || btn == _moreButton)
 +                continue;
 +
 +            var posX = btn.CustomPosition?.X ?? btn.DefaultPosition.X;
@@ -4757,6 +5238,7 @@ index 000000000..655ed9eee
 +            sb.AppendLine($"mobile.touch_controls={_cfg.GetCVar(CVars.MobileTouchControls)}");
 +            sb.AppendLine($"mobile.controls_scale={_cfg.GetCVar(CVars.MobileControlsScale).ToString(CultureInfo.InvariantCulture)}");
 +            sb.AppendLine($"mobile.controls_opacity={_cfg.GetCVar(CVars.MobileControlsOpacity).ToString(CultureInfo.InvariantCulture)}");
++            sb.AppendLine($"mobile.floating_stick={_cfg.GetCVar(CVars.MobileFloatingStick)}");
 +            sb.AppendLine($"mobile.controls_layout={_cfg.GetCVar(CVars.MobileControlsLayout)}");
 +            sb.AppendLine($"display.uiScale={_cfg.GetCVar(CVars.DisplayUIScale).ToString(CultureInfo.InvariantCulture)}");
 +            sb.AppendLine($"stick_default={_thumbstick.DefaultPosition} stick_custom={_thumbstick.CustomPosition?.ToString() ?? "<none>"}");
@@ -4823,91 +5305,120 @@ index 000000000..655ed9eee
 +
 +        _clusterContainer.Arrange(new UIBox2(Vector2.Zero, finalSize));
 +        _topUtilityContainer.Arrange(new UIBox2(Vector2.Zero, finalSize));
++        _quickDrawerContainer.Arrange(new UIBox2(Vector2.Zero, finalSize));
 +
 +        var scale = Math.Clamp(_cfg.GetCVar(CVars.MobileControlsScale), 0.6f, 3.0f);
 +        var stickScale = Math.Clamp(_cfg.GetCVar(CVars.MobileThumbstickScale), 0.5f, 2.0f);
++        var screenFit = Math.Clamp(MathF.Min(finalSize.Y / 720f, finalSize.X / 1280f), 0.75f, 2.40f);
++        var uScale = (scale / 2.0f) * screenFit;
 +
-+        var stickRadius = 75f * scale * stickScale;
++        var stickRadius = 70f * uScale * stickScale;
 +        var stickDiameter = stickRadius * 2f;
-+        var stickMarginX = 35f * scale;
++        var stickMarginX = 64f * uScale;
 +
 +        _thumbstick.Radius = stickRadius;
-+        _thumbstick.KnobRadius = 32f * scale * stickScale;
-+        _thumbstick.Deadzone = 10f * scale * stickScale;
++        _thumbstick.KnobRadius = 29f * uScale * stickScale;
++        _thumbstick.Deadzone = 10f * uScale * stickScale;
 +
-+        var stickCenterY = finalSize.Y * 0.66f;
++        var stickCenterY = finalSize.Y * 0.65f;
 +        var defaultStickY = stickCenterY - stickRadius;
 +        var defaultStickPos = new Vector2(stickMarginX, defaultStickY);
 +        var stickSize = new Vector2(stickDiameter + 20f, stickDiameter + 20f);
 +        ArrangeChild(_thumbstick, defaultStickPos, stickSize, finalSize);
 +
-+        var useSize = 54f * scale;
-+        var useDefPos = new Vector2(finalSize.X - useSize - 56f * scale, finalSize.Y * 0.56f);
++        // Ergonomic Right-Thumb Arc scaled cleanly relative to phone viewport size,
++        // anchored in bottom-right cleanly below Chat and inside Status HUD / outside Hotbar.
++        var useSize = 80f * uScale;
++        var useDefPos = new Vector2(finalSize.X - useSize - 52f * uScale, finalSize.Y - useSize - 18f * uScale);
 +        ArrangeChild(_useButton, useDefPos, new Vector2(useSize, useSize), finalSize);
 +
-+        var interSize = 48f * scale;
-+        var interDefPos = new Vector2(useDefPos.X - interSize - 16f * scale, useDefPos.Y + 14f * scale);
++        var interSize = 68f * uScale;
++        var interDefPos = new Vector2(useDefPos.X - interSize - 14f * uScale, useDefPos.Y - 6f * uScale);
 +        ArrangeChild(_interactButton, interDefPos, new Vector2(interSize, interSize), finalSize);
 +
-+        var secSize = 46f * scale;
-+        var secDefPos = new Vector2(interDefPos.X - secSize - 14f * scale, interDefPos.Y + 12f * scale);
-+        ArrangeChild(_secButton, secDefPos, new Vector2(secSize, secSize), finalSize);
++        var cmbtSize = 68f * uScale;
++        var cmbtDefPos = new Vector2(interDefPos.X - cmbtSize - 12f * uScale, interDefPos.Y - 20f * uScale);
++        ArrangeChild(_combatButton, cmbtDefPos, new Vector2(cmbtSize, cmbtSize), finalSize);
 +
-+        var handSize = 44f * scale;
-+        var handDefPos = new Vector2(useDefPos.X + 4f * scale, useDefPos.Y - handSize - 16f * scale);
++        var handSize = 64f * uScale;
++        var handDefPos = new Vector2(useDefPos.X + 4f * uScale, useDefPos.Y - handSize - 14f * uScale);
 +        ArrangeChild(_handButton, handDefPos, new Vector2(handSize, handSize), finalSize);
 +
-+        var dropSize = 42f * scale;
-+        var dropDefPos = new Vector2(interDefPos.X - 2f * scale, interDefPos.Y - dropSize - 18f * scale);
-+        ArrangeChild(_dropButton, dropDefPos, new Vector2(dropSize, dropSize), finalSize);
++        var throwSize = 64f * uScale;
++        var throwDefPos = new Vector2(interDefPos.X - 2f * uScale, interDefPos.Y - throwSize - 14f * uScale);
++        ArrangeChild(_throwButton, throwDefPos, new Vector2(throwSize, throwSize), finalSize);
 +
-+        var altSize = 42f * scale;
-+        var altDefPos = new Vector2(secDefPos.X, secDefPos.Y - altSize - 16f * scale);
-+        ArrangeChild(_altButton, altDefPos, new Vector2(altSize, altSize), finalSize);
-+
-+        var examSize = 42f * scale;
-+        var examDefPos = new Vector2(dropDefPos.X, dropDefPos.Y - examSize - 14f * scale);
-+        ArrangeChild(_examButton, examDefPos, new Vector2(examSize, examSize), finalSize);
-+
-+        var pullSize = 42f * scale;
-+        var pullDefPos = new Vector2(altDefPos.X, altDefPos.Y - pullSize - 14f * scale);
-+        ArrangeChild(_pullButton, pullDefPos, new Vector2(pullSize, pullSize), finalSize);
-+
-+        var bagSize = 44f * scale;
-+        var bagDefPos = new Vector2(handDefPos.X, handDefPos.Y - bagSize - 16f * scale);
++        var bagSize = 60f * uScale;
++        var bagDefPos = new Vector2(handDefPos.X + 2f * uScale, handDefPos.Y - bagSize - 12f * uScale);
 +        ArrangeChild(_bagButton, bagDefPos, new Vector2(bagSize, bagSize), finalSize);
 +
-+        var throwSize = 42f * scale;
-+        var throwDefPos = new Vector2(examDefPos.X, examDefPos.Y - throwSize - 14f * scale);
-+        ArrangeChild(_throwButton, throwDefPos, new Vector2(throwSize, throwSize), finalSize);
++        var dropSize = 60f * uScale;
++        var dropDefPos = new Vector2(throwDefPos.X, throwDefPos.Y - dropSize - 12f * uScale);
++        ArrangeChild(_dropButton, dropDefPos, new Vector2(dropSize, dropSize), finalSize);
++
++        var modSize = 56f * uScale;
++        var secDefPos = new Vector2(cmbtDefPos.X - modSize - 12f * uScale, cmbtDefPos.Y + 6f * uScale);
++        ArrangeChild(_secButton, secDefPos, new Vector2(modSize, modSize), finalSize);
++
++        var pullDefPos = new Vector2(cmbtDefPos.X + 4f * uScale, cmbtDefPos.Y - modSize - 12f * uScale);
++        ArrangeChild(_pullButton, pullDefPos, new Vector2(modSize, modSize), finalSize);
++
++        var altDefPos = new Vector2(secDefPos.X, secDefPos.Y - modSize - 12f * uScale);
++        ArrangeChild(_altButton, altDefPos, new Vector2(modSize, modSize), finalSize);
++
++        var examDefPos = new Vector2(altDefPos.X, altDefPos.Y - modSize - 12f * uScale);
++        ArrangeChild(_examButton, examDefPos, new Vector2(modSize, modSize), finalSize);
 +
 +        foreach (var btn in _allButtons)
 +        {
 +            if (btn.IsCustom)
 +            {
-+                var defSize = new Vector2(50f * scale, 50f * scale);
-+                var defPos = new Vector2(finalSize.X / 2f - 25f, finalSize.Y / 2f - 25f);
++                var defSize = new Vector2(64f * uScale, 64f * uScale);
++                var defPos = new Vector2(finalSize.X / 2f - 32f * uScale, finalSize.Y / 2f - 32f * uScale);
 +                ArrangeChild(btn, defPos, defSize, finalSize);
 +            }
 +        }
 +
-+        var topBtnW = 44f * scale;
-+        var editBtnW = 48f * scale;
-+        var hideBtnW = 48f * scale;
-+        var topBtnH = 26f * scale;
-+        var topGap = 8f * scale;
-+        var topY = 4f * scale;
-+        var topTotalW = topBtnW + editBtnW + hideBtnW + topBtnW + topGap * 3f;
++        var escW = 54f * uScale;
++        var editW = 58f * uScale;
++        var hideW = 58f * uScale;
++        var kbW = 46f * uScale;
++        var moreW = 60f * uScale;
++        var topBtnH = 28f * uScale;
++        var topGap = 7f * uScale;
++        var topY = 4f * uScale;
++        var topTotalW = escW + editW + hideW + kbW + moreW + topGap * 4f;
 +        var topStartX = (finalSize.X - topTotalW) / 2f;
 +
-+        ArrangeChild(_escButton, new Vector2(topStartX, topY), new Vector2(topBtnW, topBtnH), finalSize);
-+        ArrangeChild(_editButton, new Vector2(topStartX + topBtnW + topGap, topY), new Vector2(editBtnW, topBtnH), finalSize);
-+        ArrangeChild(_hideButton, new Vector2(topStartX + topBtnW + editBtnW + topGap * 2f, topY), new Vector2(hideBtnW, topBtnH), finalSize);
-+        ArrangeChild(_keybButton, new Vector2(topStartX + topBtnW + editBtnW + hideBtnW + topGap * 3f, topY), new Vector2(topBtnW, topBtnH), finalSize);
++        ArrangeChild(_escButton, new Vector2(topStartX, topY), new Vector2(escW, topBtnH), finalSize);
++        ArrangeChild(_editButton, new Vector2(topStartX + escW + topGap, topY), new Vector2(editW, topBtnH), finalSize);
++        ArrangeChild(_hideButton, new Vector2(topStartX + escW + editW + topGap * 2f, topY), new Vector2(hideW, topBtnH), finalSize);
++        ArrangeChild(_keybButton, new Vector2(topStartX + escW + editW + hideW + topGap * 3f, topY), new Vector2(kbW, topBtnH), finalSize);
++        ArrangeChild(_moreButton, new Vector2(topStartX + escW + editW + hideW + kbW + topGap * 4f, topY), new Vector2(moreW, topBtnH), finalSize);
++
++        if (_quickDrawerContainer.Visible)
++        {
++            const int cols = 5;
++            var qW = 68f * uScale;
++            var qH = 29f * uScale;
++            var qGapX = 8f * uScale;
++            var qGapY = 6f * uScale;
++            var qRowW = cols * qW + (cols - 1) * qGapX;
++            var qStartX = (finalSize.X - qRowW) / 2f;
++            var qStartY = topY + topBtnH + 7f * uScale;
++
++            for (int i = 0; i < _quickDrawerButtons.Count; i++)
++            {
++                var row = i / cols;
++                var col = i % cols;
++                var qPos = new Vector2(qStartX + col * (qW + qGapX), qStartY + row * (qH + qGapY));
++                ArrangeChild(_quickDrawerButtons[i], qPos, new Vector2(qW, qH), finalSize);
++            }
++        }
 +
 +        if (_editorBarContainer.Visible)
 +        {
-+            var barW = MathF.Min(finalSize.X - 120f, 750f);
++            var barW = MathF.Min(finalSize.X - 60f, 860f);
 +            var barH = 50f;
 +            var barX = (finalSize.X - barW) / 2f;
 +            var barY = topY + topBtnH + 8f;
@@ -4940,10 +5451,10 @@ index 000000000..655ed9eee
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/PojavActionButton.cs b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
 new file mode 100644
-index 000000000..cc2a5f810
+index 000000000..c4564c60c
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/PojavActionButton.cs
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,438 @@
 +using System;
 +using System.Numerics;
 +using Robust.Client.Graphics;
@@ -4963,6 +5474,7 @@ index 000000000..cc2a5f810
 +    Secondary,
 +    KeyboardToggle,
 +    Throw,
++    ChatAndKeyboard,
 +    Custom
 +}
 +
@@ -4977,6 +5489,8 @@ index 000000000..cc2a5f810
 +    public float? CustomSize { get; set; }
 +    public bool IsCustom { get; set; }
 +    public bool IsEditMode { get; set; }
++    public bool IsPill { get; set; }
++    public float IdleDimMultiplier { get; set; } = 1.0f;
 +    public event Action? OnPositionChanged;
 +    public event Action<PojavActionButton>? OnConfigureRequested;
 +
@@ -4995,6 +5509,18 @@ index 000000000..cc2a5f810
 +    public Action? OnPressed { get; set; }
 +    public Action? OnReleased { get; set; }
 +
++    private const long HoldToggleThresholdMs = 260;
++
++    private readonly Label _label;
++    private bool _isPressed;
++    private Vector2? _dragTouchOffset;
++    private Vector2 _pressStartGlobal;
++    private bool _hasDragged;
++    private long? _activeFingerId;
++    private long _togglePressStartMs;
++    private bool _wasToggledAtPressStart;
++    private static bool _keyboardActive;
++
 +    public void ResetToggle()
 +    {
 +        if (IsToggle && IsToggled)
@@ -5005,13 +5531,6 @@ index 000000000..cc2a5f810
 +            OnReleased?.Invoke();
 +        }
 +    }
-+
-+    private readonly Label _label;
-+    private bool _isPressed;
-+    private Vector2? _dragTouchOffset;
-+    private Vector2 _pressStartGlobal;
-+    private bool _hasDragged;
-+    private static bool _keyboardActive;
 +
 +    public PojavActionButton(string text, Keyboard.Key? actionKey = null, PojavSpecialAction special = PojavSpecialAction.None, string id = "", bool isCustom = false)
 +    {
@@ -5049,16 +5568,33 @@ index 000000000..cc2a5f810
 +        return finalSize;
 +    }
 +
-+    private long? _activeFingerId;
-+
 +    public void OnTouchDown(long fingerId)
 +    {
 +        if (IsEditMode)
 +            return;
 +
 +        _activeFingerId = fingerId;
++        HandlePressDown();
++    }
++
++    public void OnTouchUp(long fingerId)
++    {
++        if (IsEditMode)
++            return;
++
++        if (_activeFingerId == fingerId || _isPressed)
++        {
++            _activeFingerId = null;
++            HandlePressUp();
++        }
++    }
++
++    private void HandlePressDown()
++    {
 +        if (IsToggle)
 +        {
++            _togglePressStartMs = Environment.TickCount64;
++            _wasToggledAtPressStart = IsToggled;
 +            IsToggled = !IsToggled;
 +            _isPressed = IsToggled;
 +            if (IsToggled)
@@ -5074,20 +5610,24 @@ index 000000000..cc2a5f810
 +        OnPressed?.Invoke();
 +    }
 +
-+    public void OnTouchUp(long fingerId)
++    private void HandlePressUp()
 +    {
-+        if (IsEditMode || IsToggle)
-+            return;
-+
-+        if (_activeFingerId == fingerId || _isPressed)
++        if (IsToggle)
 +        {
-+            _activeFingerId = null;
-+            if (_isPressed)
++            // Smart Hold-vs-Tap: holding a modifier button >= 260ms acts as a momentary Shift/Ctrl/Alt hold;
++            // short tapping latches it ON until next world click or another tap.
++            if (IsToggled && !_wasToggledAtPressStart && Environment.TickCount64 - _togglePressStartMs >= HoldToggleThresholdMs)
 +            {
-+                _isPressed = false;
-+                ExecuteUp();
-+                OnReleased?.Invoke();
++                ResetToggle();
 +            }
++            return;
++        }
++
++        if (_isPressed)
++        {
++            _isPressed = false;
++            ExecuteUp();
++            OnReleased?.Invoke();
 +        }
 +    }
 +
@@ -5141,22 +5681,7 @@ index 000000000..cc2a5f810
 +            return;
 +        }
 +
-+        if (IsToggle)
-+        {
-+            IsToggled = !IsToggled;
-+            _isPressed = IsToggled;
-+            if (IsToggled)
-+                ExecuteDown();
-+            else
-+                ExecuteUp();
-+            OnPressed?.Invoke();
-+            args.Handle();
-+            return;
-+        }
-+
-+        _isPressed = true;
-+        ExecuteDown();
-+        OnPressed?.Invoke();
++        HandlePressDown();
 +        args.Handle();
 +    }
 +
@@ -5213,18 +5738,7 @@ index 000000000..cc2a5f810
 +            return;
 +        }
 +
-+        if (IsToggle)
-+        {
-+            args.Handle();
-+            return;
-+        }
-+
-+        if (!_isPressed)
-+            return;
-+
-+        _isPressed = false;
-+        ExecuteUp();
-+        OnReleased?.Invoke();
++        HandlePressUp();
 +        args.Handle();
 +    }
 +
@@ -5237,6 +5751,18 @@ index 000000000..cc2a5f810
 +                _clyde.MainWindow?.TextInputStart();
 +            else
 +                _clyde.MainWindow?.TextInputStop();
++            return;
++        }
++
++        if (SpecialAction == PojavSpecialAction.ChatAndKeyboard)
++        {
++            if (ActionKey.HasValue)
++            {
++                _inputManager.KeyDown(new KeyEventArgs(ActionKey.Value, false, false, false, false, false, 0));
++                _inputManager.KeyUp(new KeyEventArgs(ActionKey.Value, false, false, false, false, false, 0));
++            }
++            _keyboardActive = true;
++            _clyde.MainWindow?.TextInputStart();
 +            return;
 +        }
 +
@@ -5261,7 +5787,7 @@ index 000000000..cc2a5f810
 +
 +    private void ExecuteUp()
 +    {
-+        if (SpecialAction == PojavSpecialAction.KeyboardToggle)
++        if (SpecialAction == PojavSpecialAction.KeyboardToggle || SpecialAction == PojavSpecialAction.ChatAndKeyboard)
 +            return;
 +
 +        if (SpecialAction == PojavSpecialAction.Secondary)
@@ -5289,52 +5815,91 @@ index 000000000..cc2a5f810
 +
 +        var s = UIScale;
 +        var pixelSize = (Vector2)PixelSize;
++        if (pixelSize.X <= 2f || pixelSize.Y <= 2f)
++            return;
++
++        var active = _isPressed || IsToggled;
++        var dim = active ? 1.0f : IdleDimMultiplier;
++
++        var bg = active
++            ? new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.72f)
++            : new Color(14f / 255f, 18f / 255f, 26f / 255f, 0.66f * dim);
++
++        var border = IsEditMode
++            ? new Color(1f, 0.84f, 0.2f, 0.94f)
++            : (active
++                ? new Color(1f, 1f, 1f, 0.95f)
++                : new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.72f * dim));
++
++        _label.FontColorOverride = active ? Color.White : new Color(0.95f, 0.97f, 1f, 0.95f * dim);
++
++        if (IsPill)
++        {
++            DrawPill(handle, pixelSize, s, bg, border, active);
++            return;
++        }
++
 +        var center = pixelSize / 2f;
 +        var radius = MathF.Min(pixelSize.X, pixelSize.Y) / 2f - 1.5f * s;
 +        if (radius <= 0f)
 +            return;
-+        var active = _isPressed || IsToggled;
 +
-+        var bg = active
-+            ? new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.78f)
-+            : new Color(18, 22, 32, 0.72f);
-+
-+        var border = IsEditMode
-+            ? new Color(255, 215, 0, 240)
-+            : (active ? Color.White : new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.65f));
-+
-+        var drawRadius = active ? MathF.Max(1f, radius - 1f * s) : radius;
++        var drawRadius = active ? MathF.Max(1f, radius - 1.5f * s) : radius;
 +
 +        handle.DrawCircle(center, drawRadius, bg, true);
 +        handle.DrawCircle(center, drawRadius, border, false);
 +
-+        if (active)
++        if (!active && drawRadius > 4f * s)
 +        {
-+            handle.DrawCircle(center, drawRadius * 0.75f, new Color(255, 255, 255, 40), false);
++            handle.DrawCircle(center, drawRadius - 1.2f * s, new Color(1f, 1f, 1f, 0.08f * dim), false);
++        }
++        else if (active)
++        {
++            handle.DrawCircle(center, drawRadius * 0.76f, new Color(1f, 1f, 1f, 0.20f), false);
 +        }
 +
-+        if (IsToggle && IsToggled)
++        if (IsToggle)
 +        {
-+            var badgePos = center + new Vector2(radius * 0.6f, -radius * 0.6f);
-+            handle.DrawCircle(badgePos, 4f * s, Color.White, true);
-+            handle.DrawCircle(badgePos, 2.5f * s, new Color(46, 204, 113), true);
++            var badgePos = center + new Vector2(radius * 0.58f, -radius * 0.58f);
++            if (IsToggled)
++            {
++                handle.DrawCircle(badgePos, 4.2f * s, Color.White, true);
++                handle.DrawCircle(badgePos, 2.7f * s, new Color(46f / 255f, 204f / 255f, 113f / 255f, 1f), true);
++            }
++            else
++            {
++                handle.DrawCircle(badgePos, 2.5f * s, new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.55f * dim), true);
++            }
 +        }
 +
 +        if (IsEditMode)
 +        {
 +            var box = UIBox2.FromDimensions(Vector2.Zero, pixelSize);
-+            handle.DrawRect(box, new Color(255, 215, 0, 140), false);
++            handle.DrawRect(box, new Color(1f, 0.84f, 0.2f, 0.55f), false);
 +        }
++    }
++
++    private void DrawPill(DrawingHandleScreen handle, Vector2 pixelSize, float s, Color bg, Color border, bool active)
++    {
++        var pad = 1f * s;
++        var box = new UIBox2(pad, pad, pixelSize.X - pad, pixelSize.Y - pad);
++        handle.DrawRect(box, bg, true);
++        handle.DrawRect(box, border, false);
++
++        var accentLineH = MathF.Max(1.5f, 2f * s);
++        var lineColor = active
++            ? Color.White
++            : new Color(AccentColor.R, AccentColor.G, AccentColor.B, 0.78f * IdleDimMultiplier);
++        handle.DrawRect(new UIBox2(pad + 1f * s, pad + 1f * s, pixelSize.X - pad - 1f * s, pad + 1f * s + accentLineH), lineColor, true);
 +    }
 +}
 diff --git a/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
 new file mode 100644
-index 000000000..28016dfe2
+index 000000000..c98f13b31
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/VirtualThumbstick.cs
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,345 @@
 +using System;
-+using System.Collections.Generic;
 +using System.Numerics;
 +using Robust.Client.Graphics;
 +using Robust.Client.Input;
@@ -5349,9 +5914,10 @@ index 000000000..28016dfe2
 +{
 +    [Dependency] private readonly IInputManager _inputManager = default!;
 +
-+    public float Radius { get; set; } = 75f;
-+    public float KnobRadius { get; set; } = 32f;
-+    public float Deadzone { get; set; } = 10f;
++    public float Radius { get; set; } = 64f;
++    public float KnobRadius { get; set; } = 28f;
++    public float Deadzone { get; set; } = 9f;
++    public bool FloatingMode { get; set; } = true;
 +
 +    public Vector2 DefaultPosition { get; set; }
 +    public Vector2? CustomPosition { get; set; }
@@ -5362,9 +5928,15 @@ index 000000000..28016dfe2
 +    public bool IsPressed => _isPressed;
 +
 +    private bool _isPressed;
++    private Vector2 _activeOriginOffset = Vector2.Zero;
 +    private Vector2 _knobOffset = Vector2.Zero;
 +    private Vector2? _dragTouchOffset;
-+    private readonly HashSet<Keyboard.Key> _activeKeys = new();
++    private long? _activeFingerId;
++
++    private bool _wDown;
++    private bool _sDown;
++    private bool _aDown;
++    private bool _dDown;
 +
 +    public VirtualThumbstick()
 +    {
@@ -5373,17 +5945,24 @@ index 000000000..28016dfe2
 +        SetSize = new Vector2(Radius * 2f + 20f, Radius * 2f + 20f);
 +    }
 +
-+    private long? _activeFingerId;
-+
-+    public void OnTouchDown(long fingerId, Vector2 localPos)
++    public void OnTouchDown(long fingerId, Vector2 localPos, bool anchorAtTouch = false)
 +    {
 +        if (IsEditMode)
 +            return;
 +
 +        _activeFingerId = fingerId;
 +        _isPressed = true;
-+        var offset = localPos - (Size / 2f);
-+        UpdateStickOffset(offset);
++
++        if (FloatingMode && anchorAtTouch)
++        {
++            _activeOriginOffset = ClampOriginOffset(localPos - (Size / 2f));
++            _knobOffset = Vector2.Zero;
++            UpdateMovementKeys(Vector2.Zero, 0f);
++            return;
++        }
++
++        _activeOriginOffset = Vector2.Zero;
++        UpdateStickFromLocalPos(localPos);
 +    }
 +
 +    public void OnTouchMove(long fingerId, Vector2 localPos)
@@ -5391,8 +5970,7 @@ index 000000000..28016dfe2
 +        if (IsEditMode || !_isPressed || _activeFingerId != fingerId)
 +            return;
 +
-+        var offset = localPos - (Size / 2f);
-+        UpdateStickOffset(offset);
++        UpdateStickFromLocalPos(localPos);
 +    }
 +
 +    public void OnTouchUp(long fingerId)
@@ -5405,22 +5983,22 @@ index 000000000..28016dfe2
 +
 +    public void ReleaseStick()
 +    {
-+        if (!_isPressed)
-+            return;
-+
++        var wasPressed = _isPressed;
 +        _activeFingerId = null;
 +        _isPressed = false;
++        _activeOriginOffset = Vector2.Zero;
 +        _knobOffset = Vector2.Zero;
 +        if (UserInterfaceManager.ControlFocused == this)
 +            UserInterfaceManager.ControlFocused = null;
-+        ReleaseAllKeys();
++        if (wasPressed)
++            ReleaseAllKeys();
 +    }
 +
 +    protected internal override bool HasPoint(Vector2 point)
 +    {
 +        var center = Size / 2f;
 +        var distSq = (point - center).LengthSquared();
-+        var touchRadius = Radius + 25f;
++        var touchRadius = Radius + 22f;
 +        return distSq <= touchRadius * touchRadius;
 +    }
 +
@@ -5455,8 +6033,8 @@ index 000000000..28016dfe2
 +        }
 +
 +        _isPressed = true;
-+        var offset = args.RelativePosition - (Size / 2f);
-+        UpdateStickOffset(offset);
++        _activeOriginOffset = Vector2.Zero;
++        UpdateStickFromLocalPos(args.RelativePosition);
 +        args.Handle();
 +    }
 +
@@ -5479,8 +6057,7 @@ index 000000000..28016dfe2
 +        if (_activeFingerId != null || !_isPressed || IsEditMode)
 +            return;
 +
-+        var offset = args.RelativePosition - (Size / 2f);
-+        UpdateStickOffset(offset);
++        UpdateStickFromLocalPos(args.RelativePosition);
 +    }
 +
 +    protected internal override void KeyBindUp(GUIBoundKeyEventArgs args)
@@ -5517,6 +6094,41 @@ index 000000000..28016dfe2
 +        args.Handle();
 +    }
 +
++    private Vector2 ClampOriginOffset(Vector2 desiredOffset)
++    {
++        if (Parent == null)
++            return desiredOffset;
++
++        var parentSize = Parent.Size;
++        var baseCenter = GlobalPosition + Size / 2f;
++        var margin = Radius * 0.55f;
++        var minX = margin - baseCenter.X;
++        var maxX = MathF.Max(minX, parentSize.X * 0.45f - baseCenter.X);
++        var minY = parentSize.Y * 0.25f - baseCenter.Y;
++        var maxY = MathF.Max(minY, parentSize.Y - margin - baseCenter.Y);
++        return new Vector2(Math.Clamp(desiredOffset.X, minX, maxX), Math.Clamp(desiredOffset.Y, minY, maxY));
++    }
++
++    private void UpdateStickFromLocalPos(Vector2 localPos)
++    {
++        var origin = (Size / 2f) + _activeOriginOffset;
++        var rawOffset = localPos - origin;
++        var dist = rawOffset.Length();
++
++        // Elastic follow keeps quick direction reversals crisp when floating stick is enabled.
++        if (FloatingMode && dist > Radius && dist > 0.0001f)
++        {
++            var dir = rawOffset / dist;
++            var desiredOrigin = _activeOriginOffset + dir * (dist - Radius);
++            _activeOriginOffset = ClampOriginOffset(desiredOrigin);
++            origin = (Size / 2f) + _activeOriginOffset;
++            rawOffset = localPos - origin;
++            dist = rawOffset.Length();
++        }
++
++        UpdateStickOffset(rawOffset);
++    }
++
 +    private void UpdateStickOffset(Vector2 rawOffset)
 +    {
 +        var dist = rawOffset.Length();
@@ -5540,50 +6152,41 @@ index 000000000..28016dfe2
 +
 +    private void UpdateMovementKeys(Vector2 dir, float dist)
 +    {
-+        var newKeys = new HashSet<Keyboard.Key>();
-+
++        bool w = false, s = false, a = false, d = false;
 +        if (dist >= Deadzone)
 +        {
 +            const float threshold = 0.35f;
++            if (dir.Y < -threshold) w = true;
++            else if (dir.Y > threshold) s = true;
 +
-+            if (dir.Y < -threshold)
-+                newKeys.Add(Keyboard.Key.W);
-+            else if (dir.Y > threshold)
-+                newKeys.Add(Keyboard.Key.S);
-+
-+            if (dir.X > threshold)
-+                newKeys.Add(Keyboard.Key.D);
-+            else if (dir.X < -threshold)
-+                newKeys.Add(Keyboard.Key.A);
++            if (dir.X > threshold) d = true;
++            else if (dir.X < -threshold) a = true;
 +        }
 +
-+        foreach (var key in _activeKeys)
-+        {
-+            if (!newKeys.Contains(key))
-+            {
-+                _inputManager.KeyUp(new KeyEventArgs(key, false, false, false, false, false, 0));
-+            }
-+        }
++        SyncKey(Keyboard.Key.W, ref _wDown, w);
++        SyncKey(Keyboard.Key.S, ref _sDown, s);
++        SyncKey(Keyboard.Key.A, ref _aDown, a);
++        SyncKey(Keyboard.Key.D, ref _dDown, d);
++    }
 +
-+        foreach (var key in newKeys)
-+        {
-+            if (!_activeKeys.Contains(key))
-+            {
-+                _inputManager.KeyDown(new KeyEventArgs(key, false, false, false, false, false, 0));
-+            }
-+        }
++    private void SyncKey(Keyboard.Key key, ref bool currentState, bool targetState)
++    {
++        if (currentState == targetState)
++            return;
 +
-+        _activeKeys.Clear();
-+        _activeKeys.UnionWith(newKeys);
++        currentState = targetState;
++        if (targetState)
++            _inputManager.KeyDown(new KeyEventArgs(key, false, false, false, false, false, 0));
++        else
++            _inputManager.KeyUp(new KeyEventArgs(key, false, false, false, false, false, 0));
 +    }
 +
 +    private void ReleaseAllKeys()
 +    {
-+        foreach (var key in _activeKeys)
-+        {
-+            _inputManager.KeyUp(new KeyEventArgs(key, false, false, false, false, false, 0));
-+        }
-+        _activeKeys.Clear();
++        SyncKey(Keyboard.Key.W, ref _wDown, false);
++        SyncKey(Keyboard.Key.S, ref _sDown, false);
++        SyncKey(Keyboard.Key.A, ref _aDown, false);
++        SyncKey(Keyboard.Key.D, ref _dDown, false);
 +    }
 +
 +    protected internal override void Draw(DrawingHandleScreen handle)
@@ -5592,64 +6195,52 @@ index 000000000..28016dfe2
 +
 +        var s = UIScale;
 +        var pixelSize = (Vector2)PixelSize;
-+        var center = pixelSize / 2f;
++        var center = (pixelSize / 2f) + (_activeOriginOffset * s);
 +        var radius = Radius * s;
 +        var knobRadius = KnobRadius * s;
 +        var knobOffset = _knobOffset * s;
 +
-+        handle.DrawCircle(center, radius, new Color(15, 15, 15, 150), true);
-+        var baseBorder = IsEditMode ? new Color(255, 215, 0, 240) : new Color(240, 240, 240, 200);
++        var baseBg = new Color(14f / 255f, 18f / 255f, 26f / 255f, _isPressed ? 0.56f : 0.38f);
++        var baseBorder = IsEditMode
++            ? new Color(1f, 0.84f, 0.2f, 0.92f)
++            : (_isPressed
++                ? new Color(0.32f, 0.84f, 1f, 0.78f)
++                : new Color(0.85f, 0.90f, 0.98f, 0.34f));
++
++        handle.DrawCircle(center, radius, baseBg, true);
 +        handle.DrawCircle(center, radius, baseBorder, false);
++        handle.DrawCircle(center, Deadzone * s, new Color(1f, 1f, 1f, _isPressed ? 0.22f : 0.12f), false);
 +
-+        handle.DrawCircle(center, radius * 0.55f, new Color(255, 255, 255, 25), false);
++        var ringDotR = radius - 9f * s;
++        var activeColor = new Color(0.32f, 0.88f, 1f, 0.95f);
++        var inactiveColor = new Color(0.88f, 0.92f, 0.98f, _isPressed ? 0.42f : 0.24f);
 +
-+        var wActive = _activeKeys.Contains(Keyboard.Key.W);
-+        var sActive = _activeKeys.Contains(Keyboard.Key.S);
-+        var aActive = _activeKeys.Contains(Keyboard.Key.A);
-+        var dActive = _activeKeys.Contains(Keyboard.Key.D);
-+
-+        var activeColor = new Color(255, 225, 60, 255);
-+        var inactiveColor = new Color(255, 255, 255, 140);
-+
-+        var dotRadius = radius - 10f * s;
-+        handle.DrawCircle(center + new Vector2(0, -dotRadius), (wActive ? 6.5f : 4f) * s, wActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(0, dotRadius), (sActive ? 6.5f : 4f) * s, sActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-dotRadius, 0), (aActive ? 6.5f : 4f) * s, aActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(dotRadius, 0), (dActive ? 6.5f : 4f) * s, dActive ? activeColor : inactiveColor, true);
-+
-+        var diagOffset = dotRadius * 0.7071f;
-+        var wdActive = wActive && dActive;
-+        var waActive = wActive && aActive;
-+        var sdActive = sActive && dActive;
-+        var saActive = sActive && aActive;
-+
-+        handle.DrawCircle(center + new Vector2(diagOffset, -diagOffset), (wdActive ? 6.5f : 3f) * s, wdActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-diagOffset, -diagOffset), (waActive ? 6.5f : 3f) * s, waActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(diagOffset, diagOffset), (sdActive ? 6.5f : 3f) * s, sdActive ? activeColor : inactiveColor, true);
-+        handle.DrawCircle(center + new Vector2(-diagOffset, diagOffset), (saActive ? 6.5f : 3f) * s, saActive ? activeColor : inactiveColor, true);
-+
-+        handle.DrawCircle(center, 5f * s, new Color(255, 255, 255, 90), true);
++        handle.DrawCircle(center + new Vector2(0, -ringDotR), (_wDown ? 4.8f : 2.6f) * s, _wDown ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(0, ringDotR), (_sDown ? 4.8f : 2.6f) * s, _sDown ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(-ringDotR, 0), (_aDown ? 4.8f : 2.6f) * s, _aDown ? activeColor : inactiveColor, true);
++        handle.DrawCircle(center + new Vector2(ringDotR, 0), (_dDown ? 4.8f : 2.6f) * s, _dDown ? activeColor : inactiveColor, true);
 +
 +        if (_isPressed && knobOffset.LengthSquared() > 9f * s * s)
 +        {
-+            handle.DrawLine(center, center + knobOffset, new Color(255, 255, 255, 140));
++            handle.DrawLine(center, center + knobOffset, new Color(0.38f, 0.88f, 1f, 0.52f));
 +        }
 +
 +        var knobCenter = center + knobOffset;
 +        var knobBg = _isPressed
-+            ? new Color(255, 255, 255, 235)
-+            : new Color(210, 210, 210, 185);
-+
-+        var knobBorder = Color.White;
++            ? new Color(0.18f, 0.28f, 0.38f, 0.84f)
++            : new Color(26f / 255f, 34f / 255f, 48f / 255f, 0.70f);
++        var knobBorder = _isPressed
++            ? new Color(0.45f, 0.92f, 1f, 0.95f)
++            : new Color(0.88f, 0.92f, 0.98f, 0.52f);
 +
 +        handle.DrawCircle(knobCenter, knobRadius, knobBg, true);
 +        handle.DrawCircle(knobCenter, knobRadius, knobBorder, false);
-+        handle.DrawCircle(knobCenter, 6f * s, new Color(30, 30, 30, 220), true);
++        handle.DrawCircle(knobCenter, 4.5f * s, _isPressed ? activeColor : new Color(0.92f, 0.95f, 1f, 0.60f), true);
 +
 +        if (IsEditMode)
 +        {
 +            var box = UIBox2.FromDimensions(Vector2.Zero, pixelSize);
-+            handle.DrawRect(box, new Color(255, 215, 0, 150), false);
++            handle.DrawRect(box, new Color(1f, 0.84f, 0.2f, 0.55f), false);
 +        }
 +    }
 +}
@@ -6126,7 +6717,7 @@ index 18703ca0c..43496a381 100644
  
  /// <summary>
 diff --git a/Robust.Shared/CVars.cs b/Robust.Shared/CVars.cs
-index d46059412..d131a3b7c 100644
+index d46059412..09758f464 100644
 --- a/Robust.Shared/CVars.cs
 +++ b/Robust.Shared/CVars.cs
 @@ -992,38 +992,44 @@ namespace Robust.Shared
@@ -6189,7 +6780,7 @@ index d46059412..d131a3b7c 100644
  
          // Clyde related enums are in Clyde.Constants.cs.
  
-@@ -1357,6 +1363,36 @@ namespace Robust.Shared
+@@ -1357,6 +1363,42 @@ namespace Robust.Shared
          public static readonly CVarDef<bool> DisplayWin32Experience =
              CVarDef.Create("display.win32_experience", false, CVar.CLIENTONLY);
  
@@ -6222,6 +6813,12 @@ index d46059412..d131a3b7c 100644
 +        /// </summary>
 +        public static readonly CVarDef<float> MobileThumbstickScale =
 +            CVarDef.Create("mobile.thumbstick_scale", 1.0f, CVar.CLIENTONLY | CVar.ARCHIVE);
++
++        /// <summary>
++        /// Enable floating/dynamic origin for the left virtual thumbstick when touching the bottom-left zone.
++        /// </summary>
++        public static readonly CVarDef<bool> MobileFloatingStick =
++            CVarDef.Create("mobile.floating_stick", true, CVar.CLIENTONLY | CVar.ARCHIVE);
 +
          /// <summary>
          /// The window icon set to use. Overriden by <c>GameControllerOptions</c> on startup.
