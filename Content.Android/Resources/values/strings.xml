@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Space Station 14</string>
+    <string name="launcher_home">Home</string>
+    <string name="launcher_servers">Servers</string>
+    <string name="favorite_title">Favorite Servers</string>
+    <string name="favorite_refresh">Refresh favorite servers</string>
+    <string name="favorite_add_title">Add Favorite Server</string>
+    <string name="favorite_edit_title">Edit Favorite Server</string>
+    <string name="favorite_empty">Mark servers as favorites for quick access from here</string>
+    <string name="favorite_go_to_servers">Go to the Servers tab</string>
+    <string name="favorite_name">Name</string>
+    <string name="favorite_name_optional">Optional — use server name</string>
+    <string name="favorite_address">Address</string>
+    <string name="favorite_add">Add</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorite_duplicate">This server is already a favorite.</string>
+    <string name="favorite_invalid">Enter a valid server address.</string>
 </resources>

@@ -88,9 +88,8 @@ public sealed class AczClient
         CancellationToken cancel)
     {
         var downloadUrl = build.DownloadUrl!;
-        var hashHex = !string.IsNullOrEmpty(build.Hash)
-            ? build.Hash.ToUpperInvariant()
-            : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(downloadUrl)));
+        var hashHex = ContentCacheManager.GetBuildCacheKey(build.Hash)
+            ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(downloadUrl)));
         var targetZip = Path.Combine(cacheDir, $"{hashHex}.zip");
         if (File.Exists(targetZip) && new FileInfo(targetZip).Length > 0)
         {
@@ -214,7 +213,7 @@ public sealed class AczClient
         Action<int, int, string>? progress,
         CancellationToken cancel = default)
     {
-        var expectedHashHex = build.ManifestHash?.ToUpperInvariant();
+        var expectedHashHex = ContentCacheManager.GetBuildCacheKey(build.ManifestHash);
         if (!string.IsNullOrEmpty(expectedHashHex))
         {
             var cachedZip = Path.Combine(cacheDir, $"{expectedHashHex}.zip");
@@ -267,7 +266,7 @@ public sealed class AczClient
             throw new InvalidOperationException("Manifest contains 0 entries.");
         }
 
-        var finalHash = expectedHashHex ?? (build.Version?.ToUpperInvariant() ?? Guid.NewGuid().ToString("N"));
+        var finalHash = expectedHashHex ?? ContentCacheManager.GetBuildCacheKey(build.Version) ?? Guid.NewGuid().ToString("N");
         var targetZip = Path.Combine(cacheDir, $"{finalHash}.zip");
         if (File.Exists(targetZip) && new FileInfo(targetZip).Length > 0)
         {

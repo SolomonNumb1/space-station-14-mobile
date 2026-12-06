@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using Android.Content;
 using Content.Android.Launcher.Services;
@@ -13,37 +14,43 @@ public static class ContentCacheManager
 
     public static string GetContentCacheDir(Context context)
     {
-        var dir = Path.Combine(context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "content_cache");
+        var dir = Path.Combine(DownloadCacheStorage.CurrentRoot(context), DownloadCacheStorage.ContentFolder);
         Directory.CreateDirectory(dir);
         return dir;
     }
 
     public static string GetEngineCacheDir(Context context)
     {
-        var dir = Path.Combine(context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "engine_cache");
+        var dir = DownloadCacheStorage.EngineDirectory(context);
         Directory.CreateDirectory(dir);
         return dir;
     }
 
-    public static long GetTotalCacheSizeBytes(Context context)
+    public static long GetServerCacheSizeBytes(Context context) =>
+        GetSize(DownloadCacheStorage.GetDirectories(context, DownloadCacheStorage.ContentFolder));
+
+    public static long GetEngineCacheSizeBytes(Context context) => GetSize(EngineDirectories(context));
+
+    private static IEnumerable<string> EngineDirectories(Context context) =>
+        DownloadCacheStorage.GetDirectories(context, DownloadCacheStorage.EngineFolder)
+            .Append(Path.Combine(DownloadCacheStorage.InternalRoot(context), DownloadCacheStorage.ExtractedEnginesFolder));
+
+    private static long GetSize(IEnumerable<string> directories)
     {
-        long total = 0;
-        var baseDir = context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory;
-        foreach (var folder in new[] { "content_cache", "engine_cache", "engines" })
+        long bytes = 0;
+        foreach (var dir in directories)
         {
             try
             {
-                var path = Path.Combine(baseDir, folder);
-                if (Directory.Exists(path))
-                {
-                    total += Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
-                        .Sum(f => new FileInfo(f).Length);
-                }
+                if (Directory.Exists(dir))
+                    bytes += Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                global::Android.Util.Log.Warn(Tag, $"Could not read cache size: {ex.Message}");
+            }
         }
-
-        return total;
+        return bytes;
     }
 
     public static string FormatBytes(long bytes)
@@ -51,6 +58,18 @@ public static class ContentCacheManager
         if (bytes <= 0) return "0 MB";
         double mb = bytes / (1024.0 * 1024.0);
         return $"{mb:F1} MB";
+    }
+
+    internal static string? GetBuildCacheKey(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return null;
+
+        var key = value.ToUpperInvariant();
+        if (key.Length <= 128 && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            return key;
+
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
     }
 
     public static string? FindDeltaBase(LauncherStorage storage, string serverAddress, string connectAddress, string cacheDir)
@@ -64,7 +83,7 @@ public static class ContentCacheManager
         try
         {
             var obsolete = storage.SetServerBuildZip(serverAddress, connectAddress, Path.GetFileName(newZipPath));
-            var contentDir = GetContentCacheDir(context);
+            var contentDir = Path.GetDirectoryName(newZipPath) ?? GetContentCacheDir(context);
             foreach (var oldZipName in obsolete.Where(IsZipFileName))
             {
                 var oldZipPath = Path.Combine(contentDir, oldZipName);
@@ -105,100 +124,95 @@ public static class ContentCacheManager
     // [SolomonNumb1] removes abandoned .tmp files and prunes builds older than retention threshold
     public static void PruneStaleCache(Context context, LauncherStorage storage, int maxBuildsToKeep = 5, int maxDaysOld = 14)
     {
-        try
+        lock (DownloadCacheStorage.CacheLock)
         {
-            var contentDir = GetContentCacheDir(context);
-            if (!Directory.Exists(contentDir)) return;
-
-            var tmpCutoff = DateTime.UtcNow - TimeSpan.FromMinutes(30);
-            var partialCutoff = DateTime.UtcNow - TimeSpan.FromHours(24);
-            if (!ContentDownloadService.IsDownloading)
+            try
             {
-                DeleteExpiredTempFiles(contentDir, "*.tmp", tmpCutoff);
-                DeleteExpiredTempFiles(contentDir, ".tmp_*.zip", tmpCutoff);
-                DeleteExpiredTempFiles(contentDir, "*.partial.zip", partialCutoff);
-            }
+                var contentDir = GetContentCacheDir(context);
+                if (!Directory.Exists(contentDir)) return;
 
-            DeleteExpiredTempFiles(GetEngineCacheDir(context), "*.tmp", tmpCutoff);
-
-            // 2. Clean up old builds in content_cache
-            var cutoff = DateTime.UtcNow - TimeSpan.FromDays(maxDaysOld);
-            var zipFiles = Directory.EnumerateFiles(contentDir, "*.zip")
-                .Select(f => new FileInfo(f))
-                .Where(f => !IsPartialZipName(f.Name))
-                .OrderByDescending(f => f.LastWriteTimeUtc)
-                .ToList();
-
-            for (var i = 0; i < zipFiles.Count; i++)
-            {
-                var f = zipFiles[i];
-                // If it exceeds the max allowed builds or is older than cutoff (except the newest build)
-                if (i >= maxBuildsToKeep || (i > 0 && f.LastWriteTimeUtc < cutoff))
+                var tmpCutoff = DateTime.UtcNow - TimeSpan.FromMinutes(30);
+                var partialCutoff = DateTime.UtcNow - TimeSpan.FromHours(24);
+                if (!ContentDownloadService.IsDownloading)
                 {
-                    try
+                    DeleteExpiredTempFiles(contentDir, "*.tmp", tmpCutoff);
+                    DeleteExpiredTempFiles(contentDir, ".tmp_*.zip", tmpCutoff);
+                    DeleteExpiredTempFiles(contentDir, "*.partial.zip", partialCutoff);
+                }
+
+                DeleteExpiredTempFiles(GetEngineCacheDir(context), "*.tmp", tmpCutoff);
+
+                // 2. Clean up old builds in content_cache
+                var cutoff = DateTime.UtcNow - TimeSpan.FromDays(maxDaysOld);
+                var zipFiles = Directory.EnumerateFiles(contentDir, "*.zip")
+                    .Select(f => new FileInfo(f))
+                    .Where(f => !IsPartialZipName(f.Name))
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .ToList();
+
+                for (var i = 0; i < zipFiles.Count; i++)
+                {
+                    var f = zipFiles[i];
+                    // If it exceeds the max allowed builds or is older than cutoff (except the newest build)
+                    if (i >= maxBuildsToKeep || (i > 0 && f.LastWriteTimeUtc < cutoff))
                     {
-                        f.Delete();
-                        global::Android.Util.Log.Info(Tag, $"Pruned stale cached build: {f.Name}");
+                        try
+                        {
+                            f.Delete();
+                            global::Android.Util.Log.Info(Tag, $"Pruned stale cached build: {f.Name}");
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            global::Android.Util.Log.Warn(Tag, $"PruneStaleCache failed: {ex.Message}");
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Warn(Tag, $"PruneStaleCache failed: {ex.Message}");
+            }
         }
     }
 
-    // [SolomonNumb1] wipes all cached server content and engine builds on user request, freeing storage
-    public static long ClearAllCache(Context context, LauncherStorage storage)
+    public static long ClearServerCache(Context context, LauncherStorage storage)
     {
-        long freedBytes = 0;
-        try
+        lock (DownloadCacheStorage.CacheLock)
         {
-            var contentDir = GetContentCacheDir(context);
-            if (Directory.Exists(contentDir))
-            {
-                foreach (var file in Directory.EnumerateFiles(contentDir))
-                {
-                    try
-                    {
-                        var len = new FileInfo(file).Length;
-                        File.Delete(file);
-                        freedBytes += len;
-                    }
-                    catch { }
-                }
-            }
-
-            var baseDir = context.FilesDir?.AbsolutePath ?? AppContext.BaseDirectory;
-            foreach (var folder in new[] { "engine_cache", "engines" })
-            {
-                var dir = Path.Combine(baseDir, folder);
-                if (!Directory.Exists(dir)) continue;
-
-                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-                {
-                    try
-                    {
-                        var len = new FileInfo(file).Length;
-                        File.Delete(file);
-                        freedBytes += len;
-                    }
-                    catch { }
-                }
-
-                try { Directory.Delete(dir, recursive: true); } catch { }
-            }
-
+            var freed = ClearDirectories(DownloadCacheStorage.GetDirectories(context, DownloadCacheStorage.ContentFolder));
             storage.ClearServerBuildCache();
-            global::Android.Util.Log.Info(Tag, $"Cleared all server cache. Freed {FormatBytes(freedBytes)}");
+            return freed;
         }
-        catch (Exception ex)
+    }
+
+    public static long ClearEngineCache(Context context)
+    {
+        lock (DownloadCacheStorage.CacheLock)
         {
-            global::Android.Util.Log.Warn(Tag, $"ClearAllCache failed: {ex.Message}");
+            var freed = ClearDirectories(EngineDirectories(context));
+            ClearDirectories([DownloadCacheStorage.EngineChecksumsDirectory(context)]);
+            return freed;
+        }
+    }
+
+    private static long ClearDirectories(IEnumerable<string> directories)
+    {
+        long bytes = 0;
+        foreach (var dir in directories)
+        {
+            if (!Directory.Exists(dir))
+                continue;
+
+            var size = GetSize([dir]);
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+                bytes += size;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                bytes += Math.Max(0, size - GetSize([dir]));
+                global::Android.Util.Log.Warn(Tag, $"Could not fully remove cached files from {dir}: {ex.Message}");
+            }
         }
 
-        return freedBytes;
+        return bytes;
     }
 }

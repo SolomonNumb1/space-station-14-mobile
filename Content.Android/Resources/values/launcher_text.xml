@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_loading_servers">Loading servers...</string>
+    <string name="launcher_connecting">Connecting...</string>
+    <string name="launcher_querying_servers">Querying Space Station 14 servers...</string>
+    <string name="launcher_hub_cached_refresh">\u0020(cached — refreshing...)</string>
+    <string name="launcher_hub_cached_manual">\u0020(hub unreachable — cached, tap ↻)</string>
+    <string name="launcher_hub_unavailable">Hub unreachable — tap ↻ to retry or use Direct Connect</string>
+    <string name="launcher_loading_server_details">Loading server details...</string>
+    <string name="launcher_lobby">Lobby</string>
+    <string name="launcher_round_ending">Ending</string>
+    <string name="launcher_in_round">In-Round</string>
+    <string name="launcher_online">Online</string>
+    <string name="launcher_post_round">Post-Round</string>
+    <string name="launcher_direct_address">Direct Server Address (ss14:// or host:port):</string>
+    <string name="launcher_guest_switched">Switched to Guest mode</string>
+    <string name="launcher_logged_out">Logged out</string>
+    <string name="launcher_account_login">SS14 Account Login</string>
+    <string name="launcher_account_username">Username or Email</string>
+    <string name="launcher_account_password">Password</string>
+    <string name="launcher_account_2fa">2FA Code (Authenticator)</string>
+    <string name="launcher_account_2fa_hint">Enter the 6-digit 2FA code from your authenticator app and press Log In.</string>
+    <string name="launcher_account_error">Authentication failed.</string>
+    <string name="launcher_guest_alternative">Or Play as Guest</string>
+    <string name="launcher_guest_name_input">Guest Player Name</string>
+    <string name="launcher_guest_saved">Guest name saved</string>
+    <string name="launcher_account_title">Space Station 14 Account</string>
+    <string name="launcher_selected_control">Selected Control</string>
+    <string name="launcher_layout_tip">Drag stick or buttons on the canvas. Dashed boxes mark in-game HUD/chat safe zones.</string>
+    <string name="launcher_touch_tuning">Touch Controls Tuning</string>
+    <string name="launcher_touch_controls">On-Screen Touch Controls</string>
+    <string name="launcher_floating_stick">Floating Dynamic Thumbstick</string>
+    <string name="launcher_controls_scale">Controls Scale</string>
+    <string name="launcher_controls_scale_hint">Overall size of on-screen action buttons</string>
+    <string name="launcher_controls_opacity">Controls Opacity</string>
+    <string name="launcher_controls_opacity_hint">Transparency of joystick and overlay buttons</string>
+    <string name="launcher_stick_scale">Joystick Scale</string>
+    <string name="launcher_stick_scale_hint">Radius multiplier for virtual movement stick</string>
+    <string name="launcher_display_performance">Display &amp; Performance</string>
+    <string name="launcher_game_ui_scale">In-Game UI Scale</string>
+    <string name="launcher_game_ui_scale_hint">Scale of chat, inventory, windows and menus</string>
+    <string name="launcher_render_resolution">Render Surface Resolution</string>
+    <string name="launcher_lighting_graphics">Lighting &amp; Graphics</string>
+    <string name="launcher_storage_cache">Storage &amp; Cache</string>
+    <string name="launcher_no_active_button">No active button selected</string>
+    <string name="launcher_controls_reset_toast">Controls layout reset to default</string>
+    <string name="launcher_editor_label">Button Label</string>
+    <string name="launcher_editor_label_hint">Label (e.g. USE, TAB, E)</string>
+    <string name="launcher_editor_key">Key Code / Action</string>
+    <string name="launcher_editor_key_hint">Key (e.g. E, Space, MouseLeft)</string>
+    <string name="launcher_editor_presets">Quick Action Presets</string>
+    <string name="launcher_editor_size">Button Size</string>
+    <string name="launcher_editor_size_hint">Diameter in logical UI pixels</string>
+    <string name="launcher_editor_add">Add Screen Button</string>
+    <string name="launcher_resolving_build">Resolving server build info...</string>
+    <string name="launcher_server_preparing">Server preparing content, retrying...</string>
+    <string name="launcher_server_unreachable">Failed to reach server. Please ensure the server is online and try again.</string>
+    <string name="launcher_server_build_missing">Server did not provide build or content information.</string>
+    <string name="launcher_launching_game">Launching game...</string>
+    <string name="launcher_downloading_content">Downloading content...</string>
+    <string name="launcher_downloading_server_content">Downloading server content (check notification)...</string>
+    <string name="launcher_engine_download_failed">Engine Download Failed</string>
+    <string name="launcher_engine_not_found">Engine Not Found</string>
+    <string name="launcher_cannot_open_issue">Could not open browser for GitHub issue.</string>
+    <string name="launcher_crash_dialog_title">Last Session Crashed</string>
+    <string name="launcher_crash_empty">(empty)</string>
+    <string name="launcher_crash_cleared">(cleared)</string>
+    <string name="launcher_crash_copied">Crash report copied to clipboard</string>
+    <string name="launcher_crash_reports_cleared">Crash reports cleared</string>
+    <string name="launcher_sandbox_status_checking">Status: Checking...</string>
+    <string name="launcher_sandbox_map">Map</string>
+    <string name="launcher_sandbox_network">Network (LAN / Port)</string>
+    <string name="launcher_sandbox_port">Port (32124)</string>
+    <string name="launcher_sandbox_custom_folder">Custom Server Folder (Optional)</string>
+    <string name="launcher_sandbox_using_builtin">Using built-in RobustToolbox 298.0.0 server.</string>
+    <string name="launcher_sandbox_folder_hint">Supports folder with Resources/, resources.zip, server.toml, or Content.Server.dll.</string>
+    <string name="launcher_sandbox_local_server">Offline Sandbox &amp; Local Server</string>
+    <string name="launcher_sandbox_stopped">Status: Stopped</string>
+    <string name="launcher_sandbox_start_tip">Tap Start &amp; Play to launch game, or Start Server to host.</string>
+    <string name="launcher_sandbox_importing">Importing folder into app storage...</string>
+    <string name="launcher_sandbox_starting_acz">Starting local server (ACZ)...</string>
+    <string name="launcher_sandbox_start_failed">Local server failed to start.</string>
+    <string name="launcher_disclaimer_title">Unofficial Mobile Client</string>
+    <string name="launcher_update_check_unavailable">Could not check for updates.</string>
+    <string name="launcher_update_changelog">Changelog</string>
+    <string name="launcher_hub_cached_retry" formatted="false">\u0020(cached — retrying #{0}...)</string>
+    <string name="launcher_hub_cached_retry_delay" formatted="false">\u0020(hub unreachable — cached, retry in {0}s)</string>
+    <string name="launcher_hub_retry_delay" formatted="false">Hub unreachable — retrying in {0}s...</string>
+    <string name="launcher_hub_query_failed" formatted="false">Failed to load hub servers: {0}</string>
+    <string name="launcher_server_counts" formatted="false">Servers online: {0}, players: {1}{2}</string>
+    <string name="launcher_round_minutes" formatted="false">{0}m</string>
+    <string name="launcher_round_hours" formatted="false">{0}h {1:D2}m</string>
+    <string name="launcher_account_active" formatted="false">Active Account: {0}\nUser ID: {1}</string>
+    <string name="launcher_account_logged_in" formatted="false">Logged in as {0}</string>
+    <string name="launcher_error_details" formatted="false">Error: {0}</string>
+    <string name="launcher_stick_selected" formatted="false">Joystick • X:{0:F0} Y:{1:F0}</string>
+    <string name="launcher_editor_edit" formatted="false">Edit Button: {0}</string>
+    <string name="launcher_editor_added" formatted="false">Button «{0}» added</string>
+    <string name="launcher_editor_saved" formatted="false">Saved «{0}»</string>
+    <string name="launcher_connect_failed" formatted="false">Connection error: {0}</string>
+    <string name="launcher_download_failed" formatted="false">Download failed: {0}</string>
+    <string name="launcher_share_failed" formatted="false">Share failed: {0}</string>
+    <string name="launcher_copy_failed" formatted="false">Copy failed: {0}</string>
+    <string name="launcher_folder_picker_failed" formatted="false">Folder picker unavailable: {0}</string>
+    <string name="launcher_sandbox_active_folder" formatted="false">Active custom folder: {0}</string>
+    <string name="launcher_sandbox_starting" formatted="false">Status: Starting server on :{0}...</string>
+    <string name="launcher_sandbox_import_failed" formatted="false">Import failed: {0}</string>
+    <string name="launcher_update_latest" formatted="false">You are on the latest version ({0})</string>
+    <string name="launcher_update_check_failed" formatted="false">Update check failed: {0}</string>
+    <string name="launcher_update_versions" formatted="false">Current: {0} → New: {1}</string>
+    <string name="launcher_disclaimer_text">This Space Station 14 Android port is an UNOFFICIAL, community-driven client modification.\n\n• It is NOT developed, provided, or supported by Wizard\'s Den or Space Wizards Federation.\n\n• Play at your own risk: Stability, controls, and performance vary depending on your device.\n\n• DO NOT report mobile-specific issues (crashes, low FPS, touch UI bugs) via in-game \'ahelp\' or to official Wizard\'s Den staff/mentors.\n\n• If you encounter bugs or performance problems, report them directly to the GitHub Issues section.</string>
+    <string name="launcher_layout_top_menu">TOP MENU</string>
+    <string name="launcher_layout_chat">CHAT</string>
+    <string name="launcher_layout_hud">HUD</string>
+    <string name="launcher_layout_hotbar">HOTBAR</string>
+    <string name="launcher_server_map" formatted="false">Map: {0}</string>
+    <string name="launcher_server_mode" formatted="false">Mode: {0}</string>
+    <string name="launcher_sandbox_import_path" formatted="false">Imported {0} files to {1}</string>
+    <string name="launcher_sandbox_import_count" formatted="false">Imported files: {0}</string>
+    <string name="launcher_sandbox_listening" formatted="false">Listening on 0.0.0.0:{0} (check Wi-Fi connection)</string>
+    <string name="launcher_sandbox_loopback" formatted="false">Local loopback only: 127.0.0.1:{0}</string>
+    <string name="launcher_sandbox_lan_ips" formatted="false">Device LAN IP: {0}</string>
+    <string name="launcher_sandbox_connect_lan" formatted="false">Connect from LAN: {0}</string>
+    <string name="launcher_sandbox_running" formatted="false">Status: Running ({0} • :{1})</string>
+    <string name="launcher_engine_download_hint" formatted="false">Failed to download engine {0}.\nRetry the download, launch using the built-in engine ({1}), or cancel.</string>
+    <string name="launcher_engine_missing_hint" formatted="false">Engine {0} is unavailable.\nTry the built-in engine ({1}) or report the missing engine.</string>
+    <string name="launcher_server_lan">LAN</string>
+    <string name="launcher_server_local">Local</string>
+    <string name="launcher_crash_intro">The game crashed last time. You can view the crash report and share it with developers.</string>
+    <string name="launcher_sender_map_title">Select Sandbox Map</string>
+    <string name="launcher_console_input">Server command (e.g. listplayers, lsmap, restartround)</string>
+    <string name="launcher_console_title">Local Server Console</string>
+    <string name="launcher_console_not_connected">Server is not connected yet.</string>
+</resources>

@@ -562,10 +562,10 @@ public sealed class HudPreviewCanvas : View
 
         // In-game safe zone silhouettes (top toolbar, chat, status HUD, bottom hotbar)
         var uiZone = Math.Max(1f, _state.ViewportSize.Y / 1080f);
-        DrawSafeZone(canvas, stage, s, 8f * uiZone, 8f * uiZone, 420f * uiZone, 52f * uiZone, "TOP MENU");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 420f * uiZone, 8f * uiZone, 410f * uiZone, 180f * uiZone, "CHAT");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 75f * uiZone, 240f * uiZone, 68f * uiZone, 360f * uiZone, "HUD");
-        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X * 0.25f, _state.ViewportSize.Y - 76f * uiZone, _state.ViewportSize.X * 0.50f, 68f * uiZone, "HOTBAR");
+        DrawSafeZone(canvas, stage, s, 8f * uiZone, 8f * uiZone, 420f * uiZone, 52f * uiZone, Context!.GetString(Resource.String.launcher_layout_top_menu));
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 420f * uiZone, 8f * uiZone, 410f * uiZone, 180f * uiZone, Context!.GetString(Resource.String.launcher_layout_chat));
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X - 75f * uiZone, 240f * uiZone, 68f * uiZone, 360f * uiZone, Context!.GetString(Resource.String.launcher_layout_hud));
+        DrawSafeZone(canvas, stage, s, _state.ViewportSize.X * 0.25f, _state.ViewportSize.Y - 76f * uiZone, _state.ViewportSize.X * 0.50f, 68f * uiZone, Context!.GetString(Resource.String.launcher_layout_hotbar));
 
         // Top center utility preview (ESC EDIT HIDE KB MORE)
         var uScale = MobileControlsLayoutCodec.ComputeLayoutScale(_state.ViewportSize, _state.ControlsScale);

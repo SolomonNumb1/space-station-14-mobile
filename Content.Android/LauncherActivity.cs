@@ -18,6 +18,7 @@ using Content.Android.Launcher.Services;
 using Content.Android.Launcher.Storage;
 using Content.Android.Launcher.UI;
 using Content.Android.Launcher.Utility;
+using EngineKey = Robust.Client.Input.Keyboard.Key;
 using Path = System.IO.Path;
 using Environment = System.Environment;
 
@@ -41,11 +42,9 @@ namespace Content.Android;
         global::Android.Content.PM.ConfigChanges.Touchscreen |
         global::Android.Content.PM.ConfigChanges.SmallestScreenSize |
         global::Android.Content.PM.ConfigChanges.Density |
-        global::Android.Content.PM.ConfigChanges.FontScale |
-        global::Android.Content.PM.ConfigChanges.LayoutDirection |
-        global::Android.Content.PM.ConfigChanges.Locale,
+        global::Android.Content.PM.ConfigChanges.FontScale,
     ScreenOrientation = global::Android.Content.PM.ScreenOrientation.SensorLandscape)]
-public sealed class LauncherActivity : Activity
+public sealed partial class LauncherActivity : Activity
 {
     private enum Tab
     {
@@ -61,7 +60,7 @@ public sealed class LauncherActivity : Activity
     private readonly EngineDownloader _engineDownloader = new();
 
     private List<ServerListEntry> _servers = new();
-    private Tab _activeTab = Tab.Servers;
+    private Tab _activeTab = Tab.Favorites;
     private string _searchFilter = string.Empty;
 
     private Button _accountBtn = default!;
@@ -86,16 +85,12 @@ public sealed class LauncherActivity : Activity
     private readonly HashSet<string> _loadingServerInfo = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (LinearLayout Container, TextView Chevron, ServerListEntry Server)> _renderedServerRows = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _hubRetryCts;
+    private readonly object _hubCacheLock = new();
+    private int _hubRefreshVersion;
     private string _hubStatusSuffix = string.Empty;
     private bool _isDestroyed;
 
-    private bool _filtersVisible;
-    private string _filterLanguage = "all";
-    private string _filterRegion = "all";
-    private bool _filterHideEmpty;
-    private bool _filterHideFull;
     private Button _filterBtn = default!;
-    private LinearLayout _filtersPanel = default!;
 
     private const int RequestCodePickServerFolder = 1003;
     private OfflineSandboxConnection? _launcherServerConn;
@@ -125,9 +120,10 @@ public sealed class LauncherActivity : Activity
         if (cachedServers.Count > 0)
         {
             _servers = cachedServers;
-            _hubStatusSuffix = " (cached — refreshing...)";
-            RenderServerList();
+            _hubStatusSuffix = GetString(Resource.String.launcher_hub_cached_refresh);
         }
+        RenderServerList();
+        _ = RefreshFavoritesAsync();
         _ = RefreshHubServersAsync();
 
         if (!_storage.Data.DisclaimerAccepted)
@@ -164,13 +160,14 @@ public sealed class LauncherActivity : Activity
                 _overlayProgress.Max = tot;
                 _overlayProgress.Progress = cur;
             }
-            _overlayText.Text = ContentDownloadService.CurrentStatus ?? "Downloading content...";
+            _overlayText.Text = ContentDownloadService.CurrentStatus ?? GetString(Resource.String.launcher_downloading_content);
         }
     }
 
     protected override void OnDestroy()
     {
         _isDestroyed = true;
+        _favoritesRefresh?.Cancel();
         _hubRetryCts?.Cancel();
         _hubRetryCts?.Dispose();
         _hubRetryCts = null;
@@ -239,7 +236,7 @@ public sealed class LauncherActivity : Activity
         var discordBtn = CreateHeaderLinkButton("Discord", () => OpenUrl("https://discord.ss14.io/"));
         header.AddView(discordBtn);
 
-        var websiteBtn = CreateHeaderLinkButton("Website", () => OpenUrl("https://spacestation14.com"));
+        var websiteBtn = CreateHeaderLinkButton(GetString(Resource.String.launcher_website), () => OpenUrl("https://spacestation14.com"));
         header.AddView(websiteBtn);
 
         var githubBtn = CreateHeaderLinkButton("GitHub", () => OpenUrl("https://github.com/SolomonNumb1/space-station-14-mobile"));
@@ -266,25 +263,17 @@ public sealed class LauncherActivity : Activity
         controlsRow.SetPadding((int)(10 * density), (int)(4 * density), (int)(10 * density), (int)(4 * density));
         controlsRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(42 * density));
 
-        _tabServersBtn = CreateTabButton("Servers", true);
-        _tabFavsBtn = CreateTabButton("Favorites", false);
-        _tabDirectBtn = CreateTabButton("Direct Connect", false);
+        _tabServersBtn = CreateTabButton(GetString(Resource.String.launcher_servers), false);
+        _tabFavsBtn = CreateTabButton(GetString(Resource.String.launcher_home), true);
+        _tabDirectBtn = CreateTabButton(GetString(Resource.String.launcher_direct_connect), false);
 
         _tabServersBtn.Click += (_, _) => SwitchTab(Tab.Servers);
         _tabFavsBtn.Click += (_, _) => SwitchTab(Tab.Favorites);
         _tabDirectBtn.Click += (_, _) => SwitchTab(Tab.DirectConnect);
 
-        controlsRow.AddView(_tabServersBtn);
-        controlsRow.AddView(_tabFavsBtn);
-        controlsRow.AddView(_tabDirectBtn);
-
-        var tabSpacer = new View(this);
-        tabSpacer.LayoutParameters = new LinearLayout.LayoutParams((int)(12 * density), ViewGroup.LayoutParams.MatchParent);
-        controlsRow.AddView(tabSpacer);
-
         _searchInput = new EditText(this)
         {
-            Hint = "Search servers...",
+            Hint = GetString(Resource.String.launcher_search_servers),
             TextSize = 12,
             InputType = global::Android.Text.InputTypes.ClassText,
             ImeOptions = (global::Android.Views.InputMethods.ImeAction)global::Android.Views.InputMethods.ImeFlags.NoExtractUi | global::Android.Views.InputMethods.ImeAction.Search
@@ -312,28 +301,21 @@ public sealed class LauncherActivity : Activity
 
         var filterLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, (int)(32 * density));
         filterLp.SetMargins((int)(6 * density), 0, (int)(6 * density), 0);
-        _filterBtn = LauncherUiHelper.CreateButton(this, "Filters", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, true, 32, 3f);
+        _filterBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_filters), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, true, 32, 3f);
         _filterBtn.SetPadding((int)(10 * density), 0, (int)(10 * density), 0);
         _filterBtn.LayoutParameters = filterLp;
-        _filterBtn.Click += (_, _) =>
-        {
-            _filtersVisible = !_filtersVisible;
-            _filtersPanel.Visibility = _filtersVisible ? ViewStates.Visible : ViewStates.Gone;
-            UpdateFilterButtonState();
-        };
+        _filterBtn.Click += (_, _) => ShowServerFilters();
         controlsRow.AddView(_filterBtn);
 
         var refreshBtn = LauncherUiHelper.CreateButton(this, "↻", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 14f, true, 32, 3f);
         refreshBtn.LayoutParameters = new LinearLayout.LayoutParams((int)(34 * density), (int)(32 * density));
+        refreshBtn.ContentDescription = GetString(Resource.String.launcher_refresh_servers);
         refreshBtn.SetPadding(0, 0, 0, 0);
         refreshBtn.Click += async (_, _) => await RefreshHubServersAsync();
+        _serverControls = controlsRow;
         controlsRow.AddView(refreshBtn);
 
         mainLayout.AddView(controlsRow);
-
-        _filtersPanel = BuildFiltersPanel(density);
-        _filtersPanel.Visibility = ViewStates.Gone;
-        mainLayout.AddView(_filtersPanel);
 
         var sep = new View(this);
         sep.SetBackgroundColor(LauncherTheme.Separator);
@@ -347,16 +329,19 @@ public sealed class LauncherActivity : Activity
         tableHeader.SetBackgroundColor(LauncherTheme.HeaderBackground);
         tableHeader.SetPadding((int)(12 * density), (int)(4 * density), (int)(12 * density), (int)(4 * density));
 
-        var thName = CreateTableHeaderText("SERVER NAME", 1f);
-        var thTime = CreateTableHeaderText("TIME", 0.35f);
-        var thPlayers = CreateTableHeaderText("PLAYERS", 0.25f);
-        var thAction = CreateTableHeaderText("CONNECT", 0.3f);
+        var thName = CreateTableHeaderText(GetString(Resource.String.launcher_heading_name), 1f);
+        var thTime = CreateTableHeaderText(GetString(Resource.String.launcher_heading_time), 0.35f);
+        var thPlayers = CreateTableHeaderText(GetString(Resource.String.launcher_heading_players), 0.25f);
+        var thAction = CreateTableHeaderText(GetString(Resource.String.launcher_heading_connect), 0.3f);
 
         tableHeader.AddView(thName);
         tableHeader.AddView(thTime);
         tableHeader.AddView(thPlayers);
         tableHeader.AddView(thAction);
         mainLayout.AddView(tableHeader);
+        _serverTableHeader = tableHeader;
+        _favoritesHeader = BuildFavoritesHeader();
+        mainLayout.AddView(_favoritesHeader);
 
         _scroll = new ScrollView(this)
         {
@@ -366,6 +351,7 @@ public sealed class LauncherActivity : Activity
         {
             Orientation = Orientation.Vertical
         };
+        _scroll.FillViewport = true;
         _scroll.AddView(_listLayout);
         mainLayout.AddView(_scroll);
 
@@ -379,14 +365,17 @@ public sealed class LauncherActivity : Activity
 
         _statusCountText = new TextView(this)
         {
-            Text = "Loading servers...",
+            Text = GetString(Resource.String.launcher_loading_servers),
             TextSize = 11
         };
         _statusCountText.SetTextColor(LauncherTheme.SubText);
         _statusCountText.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        bottomBar.AddView(_tabFavsBtn);
+        bottomBar.AddView(_tabServersBtn);
+        bottomBar.AddView(_tabDirectBtn);
         bottomBar.AddView(_statusCountText);
 
-        var settingsBtn = LauncherUiHelper.CreateButton(this, "Controls & Settings", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, true, 0, 3f);
+        var settingsBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_settings), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, true, 0, 3f);
         settingsBtn.SetPadding((int)(10 * density), 0, (int)(10 * density), 0);
         var settingsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         settingsLp.SetMargins(0, 0, (int)(8 * density), 0);
@@ -394,7 +383,7 @@ public sealed class LauncherActivity : Activity
         settingsBtn.Click += (_, _) => ShowSettingsDialog();
         bottomBar.AddView(settingsBtn);
 
-        var sandboxBtn = LauncherUiHelper.CreateButton(this, "Offline Sandbox", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 0, 3f);
+        var sandboxBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_offline_sandbox), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 0, 3f);
         sandboxBtn.SetPadding((int)(10 * density), 0, (int)(10 * density), 0);
         var sandboxLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         sandboxLp.SetMargins(0, 0, (int)(8 * density), 0);
@@ -402,7 +391,7 @@ public sealed class LauncherActivity : Activity
         sandboxBtn.Click += (_, _) => ShowSandboxDialog();
         bottomBar.AddView(sandboxBtn);
 
-        var logsBtn = LauncherUiHelper.CreateButton(this, "Logs", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 0, 3f);
+        var logsBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_logs), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 0, 3f);
         logsBtn.SetPadding((int)(10 * density), 0, (int)(10 * density), 0);
         var logsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent);
         logsLp.SetMargins(0, 0, (int)(8 * density), 0);
@@ -451,7 +440,7 @@ public sealed class LauncherActivity : Activity
 
         _overlayText = new TextView(this)
         {
-            Text = "Connecting...",
+            Text = GetString(Resource.String.launcher_connecting),
             TextSize = 14,
             Typeface = Typeface.DefaultBold
         };
@@ -467,7 +456,7 @@ public sealed class LauncherActivity : Activity
         _overlayProgress.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(14 * density));
         modal.AddView(_overlayProgress);
 
-        var cancelBtn = LauncherUiHelper.CreateButton(this, "Cancel", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 12f, false, 32, 3f);
+        var cancelBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_cancel), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 12f, false, 32, 3f);
         var cancelLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(32 * density))
         {
             TopMargin = (int)(12 * density)
@@ -563,10 +552,13 @@ public sealed class LauncherActivity : Activity
     private void SwitchTab(Tab tab)
     {
         _activeTab = tab;
+        _expandedServerAddress = null;
         ApplyTabStyle(_tabServersBtn, tab == Tab.Servers);
         ApplyTabStyle(_tabFavsBtn, tab == Tab.Favorites);
         ApplyTabStyle(_tabDirectBtn, tab == Tab.DirectConnect);
         RenderServerList();
+        if (tab == Tab.Favorites)
+            _ = RefreshFavoritesAsync();
     }
 
     private void UpdateAccountButton()
@@ -580,12 +572,12 @@ public sealed class LauncherActivity : Activity
         }
         else if (!string.IsNullOrEmpty(_storage.Data.GuestUsername))
         {
-            _accountBtn.Text = $"{_storage.Data.GuestUsername} (Guest)";
+            _accountBtn.Text = string.Format(CultureInfo.CurrentCulture, GetString(Resource.String.launcher_guest_name), _storage.Data.GuestUsername);
             _accountBtn.SetTextColor(LauncherTheme.Foreground);
         }
         else
         {
-            _accountBtn.Text = "Log in";
+            _accountBtn.Text = GetString(Resource.String.launcher_sign_in);
             _accountBtn.SetTextColor(LauncherTheme.SubText);
         }
     }
@@ -600,7 +592,8 @@ public sealed class LauncherActivity : Activity
             var path = GetHubCachePath();
             if (!File.Exists(path)) return new List<ServerListEntry>();
             var json = File.ReadAllText(path);
-            return System.Text.Json.JsonSerializer.Deserialize<List<ServerListEntry>>(json) ?? new List<ServerListEntry>();
+            var cached = JsonSerializer.Deserialize<List<ServerListEntry>>(json) ?? [];
+            return cached.Where(server => server.HubAddress == null || _storage.Data.HubUrls.Contains(server.HubAddress)).ToList();
         }
         catch
         {
@@ -608,15 +601,25 @@ public sealed class LauncherActivity : Activity
         }
     }
 
-    private void SaveCachedHubServers(List<ServerListEntry> servers)
+    private void SaveCachedHubServers(List<ServerListEntry> servers, int refreshVersion)
     {
-        try
+        lock (_hubCacheLock)
         {
-            var json = System.Text.Json.JsonSerializer.Serialize(servers);
-            File.WriteAllText(GetHubCachePath(), json);
-        }
-        catch
-        {
+            var path = GetHubCachePath();
+            var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(servers));
+                if (!_isDestroyed && refreshVersion == Volatile.Read(ref _hubRefreshVersion))
+                    File.Move(temp, path, overwrite: true);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch { }
+            }
         }
     }
 
@@ -649,31 +652,33 @@ public sealed class LauncherActivity : Activity
     private async Task RefreshHubServersAsync(int autoRetryAttempt)
     {
         if (_isDestroyed) return;
+        var refreshVersion = Interlocked.Increment(ref _hubRefreshVersion);
+        var hubs = _storage.Data.HubUrls.ToArray();
         _hubRetryCts?.Cancel();
         RunOnUiThread(() =>
         {
+            if (_isDestroyed || refreshVersion != Volatile.Read(ref _hubRefreshVersion)) return;
             if (_servers.Count == 0)
-                _statusCountText.Text = "Querying Space Station 14 servers...";
+                _statusCountText.Text = GetString(Resource.String.launcher_querying_servers);
             else
-                _hubStatusSuffix = autoRetryAttempt > 0 ? $" (cached — retrying #{autoRetryAttempt}...)" : " (cached — refreshing...)";
+                _hubStatusSuffix = autoRetryAttempt > 0 ? FormatText(Resource.String.launcher_hub_cached_retry, autoRetryAttempt) : GetString(Resource.String.launcher_hub_cached_refresh);
         });
         try
         {
-            var res = await _hubClient.FetchAllServersWithStatusAsync(_storage.Data.HubUrls);
-            if (_isDestroyed) return;
+            var res = await _hubClient.FetchAllServersWithStatusAsync(hubs);
             RunOnUiThread(() =>
             {
-                if (_isDestroyed) return;
+                if (_isDestroyed || refreshVersion != Volatile.Read(ref _hubRefreshVersion)) return;
                 if (res.AnyHubSucceeded)
                 {
                     _servers = res.Servers;
                     _hubStatusSuffix = string.Empty;
                     var snapshot = new List<ServerListEntry>(_servers);
-                    _ = Task.Run(() => SaveCachedHubServers(snapshot));
+                    _ = Task.Run(() => SaveCachedHubServers(snapshot, refreshVersion));
                     if (_activeTab == Tab.DirectConnect)
                     {
                         var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
-                        _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total";
+                        _statusCountText.Text = FormatText(Resource.String.launcher_server_counts, _servers.Count, totalPlayers, string.Empty);
                     }
                     else
                     {
@@ -692,14 +697,14 @@ public sealed class LauncherActivity : Activity
                 if (nextAttempt <= 3)
                 {
                     _hubStatusSuffix = _servers.Count > 0
-                        ? $" (hub unreachable — cached, retry in {nextAttempt * 3}s)"
+                        ? FormatText(Resource.String.launcher_hub_cached_retry_delay, nextAttempt * 3)
                         : "";
                     ScheduleHubAutoRetry(nextAttempt);
                 }
                 else
                 {
                     _hubStatusSuffix = _servers.Count > 0
-                        ? " (hub unreachable — cached, tap ↻)"
+                        ? GetString(Resource.String.launcher_hub_cached_manual)
                         : "";
                 }
 
@@ -708,7 +713,7 @@ public sealed class LauncherActivity : Activity
                     if (_activeTab == Tab.DirectConnect)
                     {
                         var totalPlayers = _servers.Sum(server => server.StatusData?.Players ?? 0);
-                        _statusCountText.Text = $"{_servers.Count} servers online, {totalPlayers} players total{_hubStatusSuffix}";
+                        _statusCountText.Text = FormatText(Resource.String.launcher_server_counts, _servers.Count, totalPlayers, _hubStatusSuffix);
                     }
                     else
                     {
@@ -718,8 +723,8 @@ public sealed class LauncherActivity : Activity
                 else
                 {
                     _statusCountText.Text = nextAttempt <= 3
-                        ? $"Hub unreachable — retrying in {nextAttempt * 3}s..."
-                        : "Hub unreachable — tap ↻ to retry or use Direct Connect";
+                        ? FormatText(Resource.String.launcher_hub_retry_delay, nextAttempt * 3)
+                        : GetString(Resource.String.launcher_hub_unavailable);
                 }
             });
         }
@@ -727,15 +732,21 @@ public sealed class LauncherActivity : Activity
         {
             RunOnUiThread(() =>
             {
-                if (_isDestroyed) return;
-                _statusCountText.Text = $"Failed to load hub servers: {ex.Message}";
+                if (_isDestroyed || refreshVersion != Volatile.Read(ref _hubRefreshVersion)) return;
+                _statusCountText.Text = FormatText(Resource.String.launcher_hub_query_failed, ex.Message);
             });
         }
     }
 
     private void RenderServerList()
     {
+        var renderVersion = ++_serverListRenderVersion;
+        _renderedServerRows.Clear();
         _listLayout.RemoveAllViews();
+        var showServers = _activeTab == Tab.Servers;
+        _serverControls.Visibility = showServers ? ViewStates.Visible : ViewStates.Gone;
+        _serverTableHeader.Visibility = showServers ? ViewStates.Visible : ViewStates.Gone;
+        _favoritesHeader.Visibility = _activeTab == Tab.Favorites ? ViewStates.Visible : ViewStates.Gone;
         var density = Resources?.DisplayMetrics?.Density ?? 1f;
 
         if (_activeTab == Tab.DirectConnect)
@@ -744,11 +755,13 @@ public sealed class LauncherActivity : Activity
             return;
         }
 
-        IEnumerable<ServerListEntry> items = _servers;
         if (_activeTab == Tab.Favorites)
         {
-            items = items.Where(s => _storage.IsFavorite(s.Address));
+            RenderFavorites(density);
+            return;
         }
+
+        IEnumerable<ServerListEntry> items = _servers;
 
         if (!string.IsNullOrWhiteSpace(_searchFilter))
         {
@@ -760,62 +773,19 @@ public sealed class LauncherActivity : Activity
                 (_serverInfoCache.TryGetValue(s.Address, out var inf) && (inf.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)));
         }
 
-        // Language filter
-        if (_filterLanguage == "ru")
-        {
-            items = items.Where(s => s.StatusData?.Tags != null && s.StatusData.Tags.Any(t =>
-                t.Equals("lang:ru", StringComparison.OrdinalIgnoreCase) ||
-                t.StartsWith("lang:ru-", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("ru", StringComparison.OrdinalIgnoreCase)));
-        }
-        else if (_filterLanguage == "en")
-        {
-            items = items.Where(s => s.StatusData?.Tags != null && s.StatusData.Tags.Any(t =>
-                t.Equals("lang:en", StringComparison.OrdinalIgnoreCase) ||
-                t.StartsWith("lang:en-", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("en", StringComparison.OrdinalIgnoreCase)));
-        }
-
-        // Region filter
-        if (_filterRegion == "eu")
-        {
-            items = items.Where(s => s.StatusData?.Tags != null && s.StatusData.Tags.Any(t =>
-                t.StartsWith("region:eu", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("ru_central", StringComparison.OrdinalIgnoreCase) ||
-                t.Contains("luna", StringComparison.OrdinalIgnoreCase)));
-        }
-        else if (_filterRegion == "na")
-        {
-            items = items.Where(s => s.StatusData?.Tags != null && s.StatusData.Tags.Any(t =>
-                t.StartsWith("region:na", StringComparison.OrdinalIgnoreCase)));
-        }
-
-        // Hide empty / hide full
-        if (_filterHideEmpty)
-        {
-            items = items.Where(s => (s.StatusData?.Players ?? 0) > 0);
-        }
-
-        if (_filterHideFull)
-        {
-            items = items.Where(s =>
-            {
-                var p = s.StatusData?.Players ?? 0;
-                var max = s.StatusData?.SoftMaxPlayers ?? 0;
-                return max <= 0 || p < max;
-            });
-        }
-
-        var sorted = items.OrderByDescending(s => s.StatusData?.Players ?? 0).ToList();
+        var searched = items.ToList();
+        var sorted = _storage.Data.ServerFilters.Apply(searched, _servers)
+            .OrderByDescending(server => server.StatusData?.Players ?? 0)
+            .ThenBy(server => server.StatusData?.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(server => server.Address, StringComparer.Ordinal)
+            .ToList();
         var totalPlayers = sorted.Sum(s => s.StatusData?.Players ?? 0);
-        _statusCountText.Text = $"{sorted.Count} servers online, {totalPlayers} players total{_hubStatusSuffix}";
+        _statusCountText.Text = FormatText(Resource.String.launcher_server_counts, sorted.Count, totalPlayers, _hubStatusSuffix);
 
-        if (_filterBtn != null)
-        {
-            _filterBtn.Text = $"Filters ({sorted.Count} / {_servers.Count})";
-        }
-
-        _renderedServerRows.Clear();
+        _filterBtn.Text = FormatText(Resource.String.launcher_filters_count, sorted.Count, searched.Count);
+        var hasActiveFilters = _storage.Data.ServerFilters.IsActive(_servers);
+        _filterBtn.SetTextColor(hasActiveFilters ? LauncherTheme.NanoGold : LauncherTheme.Foreground);
+        _filterBtn.Background = LauncherTheme.CreateBox(hasActiveFilters ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
 
         const int batchSize = 35;
         var firstBatch = sorted.Take(batchSize).ToList();
@@ -831,7 +801,7 @@ public sealed class LauncherActivity : Activity
         {
             void AppendBatch(int startIdx)
             {
-                if (startIdx >= sorted.Count) return;
+                if (renderVersion != _serverListRenderVersion || startIdx >= sorted.Count) return;
                 var currentBatch = sorted.Skip(startIdx).Take(batchSize).ToList();
                 foreach (var server in currentBatch)
                 {
@@ -850,7 +820,7 @@ public sealed class LauncherActivity : Activity
         }
     }
 
-    private View CreateServerTableRow(ServerListEntry server, bool alternate, float density)
+    private View CreateServerTableRow(ServerListEntry server, bool alternate, float density, string? favoriteName = null)
     {
         var container = new LinearLayout(this)
         {
@@ -888,6 +858,7 @@ public sealed class LauncherActivity : Activity
         var starBtn = new TextView(this)
         {
             Text = isFav ? "★ " : "☆ ",
+            ContentDescription = GetString(isFav ? Resource.String.favorite_remove : Resource.String.favorite_add_title),
             TextSize = 14
         };
         starBtn.SetTextColor(isFav ? LauncherTheme.NanoGold : LauncherTheme.ForegroundMuted);
@@ -897,11 +868,12 @@ public sealed class LauncherActivity : Activity
             _storage.ToggleFavorite(server.Address);
             var isFavNow = _storage.IsFavorite(server.Address);
             starBtn.Text = isFavNow ? "★ " : "☆ ";
+            starBtn.ContentDescription = GetString(isFavNow ? Resource.String.favorite_remove : Resource.String.favorite_add_title);
             starBtn.SetTextColor(isFavNow ? LauncherTheme.NanoGold : LauncherTheme.ForegroundMuted);
             if (_activeTab == Tab.Favorites)
             {
-                _listLayout.RemoveView(container);
-                _renderedServerRows.Remove(server.Address);
+                RenderServerList();
+                _ = RefreshFavoritesAsync();
             }
         };
         nameCol.AddView(starBtn);
@@ -915,7 +887,7 @@ public sealed class LauncherActivity : Activity
 
         var titleText = new TextView(this)
         {
-            Text = server.StatusData?.Name ?? server.Address,
+            Text = favoriteName ?? server.StatusData?.Name ?? server.Address,
             TextSize = 13,
             Typeface = Typeface.DefaultBold
         };
@@ -948,7 +920,7 @@ public sealed class LauncherActivity : Activity
         var maxPlayers = server.StatusData?.SoftMaxPlayers ?? 0;
         var playersCol = new TextView(this)
         {
-            Text = $"{players} / {maxPlayers}",
+            Text = server.StatusData == null ? "—" : $"{players} / {maxPlayers}",
             TextSize = 12,
             Typeface = Typeface.DefaultBold
         };
@@ -956,7 +928,7 @@ public sealed class LauncherActivity : Activity
         playersCol.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 0.25f);
         row.AddView(playersCol);
 
-        var connectBtn = LauncherUiHelper.CreateButton(this, "Connect", LauncherTheme.ControlHigh, Color.White, null, 11f, true, 30, 3f);
+        var connectBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_connect), LauncherTheme.ControlHigh, Color.White, null, 11f, true, 30, 3f);
         connectBtn.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
         connectBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(30 * density), 0.3f);
         connectBtn.Click += async (_, _) => await StartConnectingAsync(server.Address);
@@ -985,6 +957,13 @@ public sealed class LauncherActivity : Activity
         detailsBox.SetPadding((int)(26 * density), (int)(10 * density), (int)(16 * density), (int)(12 * density));
         detailsBox.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
 
+        if (_activeTab == Tab.Favorites)
+        {
+            var edit = LauncherUiHelper.CreateButton(this, GetString(Resource.String.favorite_edit_title), LauncherTheme.ControlMid);
+            edit.Click += (_, _) => ShowFavoriteDialog(server.Address);
+            detailsBox.AddView(edit);
+        }
+
         if (_serverInfoCache.TryGetValue(server.Address, out var info))
         {
             if (!string.IsNullOrWhiteSpace(info.Description))
@@ -1001,8 +980,8 @@ public sealed class LauncherActivity : Activity
             }
 
             var metaSb = new System.Text.StringBuilder();
-            if (!string.IsNullOrEmpty(server.StatusData?.Map)) metaSb.Append($"Map: {server.StatusData.Map}   ");
-            if (!string.IsNullOrEmpty(server.StatusData?.Preset)) metaSb.Append($"Mode: {server.StatusData.Preset}   ");
+            if (!string.IsNullOrEmpty(server.StatusData?.Map)) metaSb.Append(FormatText(Resource.String.launcher_server_map, server.StatusData.Map) + "   ");
+            if (!string.IsNullOrEmpty(server.StatusData?.Preset)) metaSb.Append(FormatText(Resource.String.launcher_server_mode, server.StatusData.Preset) + "   ");
             if (metaSb.Length > 0)
             {
                 var metaText = new TextView(this)
@@ -1025,7 +1004,7 @@ public sealed class LauncherActivity : Activity
                 foreach (var link in info.Links)
                 {
                     if (string.IsNullOrEmpty(link.Url)) continue;
-                    var linkBtn = LauncherUiHelper.CreateButton(this, link.Name ?? link.Icon ?? "Link", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10f, false, 28, 3f);
+                    var linkBtn = LauncherUiHelper.CreateButton(this, link.Name ?? link.Icon ?? GetString(Resource.String.launcher_link), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10f, false, 28, 3f);
                     var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, (int)(28 * density))
                     {
                         RightMargin = (int)(8 * density)
@@ -1042,7 +1021,7 @@ public sealed class LauncherActivity : Activity
         {
             var loadingText = new TextView(this)
             {
-                Text = "Loading server details...",
+                Text = GetString(Resource.String.launcher_loading_server_details),
                 TextSize = 11
             };
             loadingText.SetTextColor(LauncherTheme.SubText);
@@ -1100,48 +1079,41 @@ public sealed class LauncherActivity : Activity
             entry.Container.AddView(detailsBox);
         }
 
-        if (!_serverInfoCache.ContainsKey(address) && !_loadingServerInfo.Contains(address))
+        if (!_serverInfoCache.ContainsKey(address) && _loadingServerInfo.Add(address))
+            _ = LoadInfoAsync();
+
+        async Task LoadInfoAsync()
         {
-            _loadingServerInfo.Add(address);
-            Task.Run(async () =>
+            var hubAddress = FindServerHub(address);
+            try
             {
-                try
+                var info = await _hubClient.FetchServerInfoAsync(address, hubAddress);
+                if (info != null && !IsDestroyed && hubAddress == FindServerHub(address))
+                    _serverInfoCache[address] = info;
+            }
+            catch (Exception ex)
+            {
+                global::Android.Util.Log.Warn("SS14Launcher", $"Could not load server details: {ex.Message}");
+            }
+            finally
+            {
+                _loadingServerInfo.Remove(address);
+                if (!IsDestroyed && string.Equals(_expandedServerAddress, address, StringComparison.OrdinalIgnoreCase) &&
+                    _renderedServerRows.TryGetValue(address, out var row))
                 {
-                    var info = await _hubClient.FetchServerInfoAsync(address);
-                    if (info != null)
-                    {
-                        _serverInfoCache[address] = info;
-                    }
+                    if (row.Container.ChildCount > 1)
+                        row.Container.RemoveViewAt(1);
+                    row.Container.AddView(BuildServerDetailsView(row.Server, density));
                 }
-                catch { }
-                finally
-                {
-                    _loadingServerInfo.Remove(address);
-                    RunOnUiThread(() =>
-                    {
-                        if (string.Equals(_expandedServerAddress, address, StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (_renderedServerRows.TryGetValue(address, out var e))
-                            {
-                                if (e.Container.ChildCount > 1)
-                                {
-                                    e.Container.RemoveViewAt(1);
-                                }
-                                var updatedBox = BuildServerDetailsView(e.Server, density);
-                                e.Container.AddView(updatedBox);
-                            }
-                        }
-                    });
-                }
-            });
+            }
         }
     }
 
     private string FormatRoundTime(ServerStatus? status)
     {
         if (status == null) return "—";
-        if (status.RunLevel == 0) return "Lobby";
-        if (status.RunLevel == 2) return "Ending";
+        if (status.RunLevel == 0) return GetString(Resource.String.launcher_lobby);
+        if (status.RunLevel == 2) return GetString(Resource.String.launcher_round_ending);
 
         if (!string.IsNullOrEmpty(status.RoundStartTime) &&
             DateTime.TryParse(status.RoundStartTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var startTime))
@@ -1149,129 +1121,11 @@ public sealed class LauncherActivity : Activity
             var elapsed = DateTime.UtcNow - startTime.ToUniversalTime();
             if (elapsed.TotalMinutes < 0) return "0m";
             if (elapsed.TotalHours < 1)
-                return $"{Math.Max(0, (int)elapsed.TotalMinutes)}m";
-            return $"{(int)elapsed.TotalHours}h {elapsed.Minutes:D2}m";
+                return FormatText(Resource.String.launcher_round_minutes, Math.Max(0, (int)elapsed.TotalMinutes));
+            return FormatText(Resource.String.launcher_round_hours, (int)elapsed.TotalHours, elapsed.Minutes);
         }
 
-        return status.RunLevel == 1 ? "In-Round" : "Online";
-    }
-
-    private LinearLayout BuildFiltersPanel(float density)
-    {
-        var panel = new LinearLayout(this)
-        {
-            Orientation = Orientation.Vertical
-        };
-        panel.SetBackgroundColor(LauncherTheme.PopupBackground);
-        panel.SetPadding((int)(12 * density), (int)(8 * density), (int)(12 * density), (int)(8 * density));
-        panel.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
-
-        // Language row
-        var langRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        langRow.SetPadding(0, 0, 0, (int)(6 * density));
-        var langLabel = new TextView(this)
-        {
-            Text = "Language:",
-            TextSize = 11,
-            Typeface = Typeface.DefaultBold
-        };
-        langLabel.SetTextColor(LauncherTheme.NanoGold);
-        langLabel.LayoutParameters = new LinearLayout.LayoutParams((int)(75 * density), ViewGroup.LayoutParams.WrapContent);
-        langRow.AddView(langLabel);
-
-        langRow.AddView(CreateFilterChip("All", _filterLanguage == "all", density, () => { _filterLanguage = "all"; ApplyFilterChange(); }));
-        langRow.AddView(CreateFilterChip("Russian (RU)", _filterLanguage == "ru", density, () => { _filterLanguage = "ru"; ApplyFilterChange(); }));
-        langRow.AddView(CreateFilterChip("English (EN)", _filterLanguage == "en", density, () => { _filterLanguage = "en"; ApplyFilterChange(); }));
-        panel.AddView(langRow);
-
-        // Region row
-        var regRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        regRow.SetPadding(0, 0, 0, (int)(6 * density));
-        var regLabel = new TextView(this)
-        {
-            Text = "Region:",
-            TextSize = 11,
-            Typeface = Typeface.DefaultBold
-        };
-        regLabel.SetTextColor(LauncherTheme.NanoGold);
-        regLabel.LayoutParameters = new LinearLayout.LayoutParams((int)(75 * density), ViewGroup.LayoutParams.WrapContent);
-        regRow.AddView(regLabel);
-
-        regRow.AddView(CreateFilterChip("All", _filterRegion == "all", density, () => { _filterRegion = "all"; ApplyFilterChange(); }));
-        regRow.AddView(CreateFilterChip("Europe / RU", _filterRegion == "eu", density, () => { _filterRegion = "eu"; ApplyFilterChange(); }));
-        regRow.AddView(CreateFilterChip("North America", _filterRegion == "na", density, () => { _filterRegion = "na"; ApplyFilterChange(); }));
-        panel.AddView(regRow);
-
-        // Options row (Hide empty, Hide full, Reset)
-        var optRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var optLabel = new TextView(this)
-        {
-            Text = "Players:",
-            TextSize = 11,
-            Typeface = Typeface.DefaultBold
-        };
-        optLabel.SetTextColor(LauncherTheme.NanoGold);
-        optLabel.LayoutParameters = new LinearLayout.LayoutParams((int)(75 * density), ViewGroup.LayoutParams.WrapContent);
-        optRow.AddView(optLabel);
-
-        optRow.AddView(CreateFilterChip("Hide Empty", _filterHideEmpty, density, () => { _filterHideEmpty = !_filterHideEmpty; ApplyFilterChange(); }));
-        optRow.AddView(CreateFilterChip("Hide Full", _filterHideFull, density, () => { _filterHideFull = !_filterHideFull; ApplyFilterChange(); }));
-        optRow.AddView(CreateFilterChip("Reset All", false, density, () =>
-        {
-            _filterLanguage = "all";
-            _filterRegion = "all";
-            _filterHideEmpty = false;
-            _filterHideFull = false;
-            ApplyFilterChange();
-        }));
-        panel.AddView(optRow);
-
-        return panel;
-    }
-
-    private Button CreateFilterChip(string text, bool isActive, float density, Action onClick)
-    {
-        var btn = LauncherUiHelper.CreateButton(
-            this,
-            text,
-            isActive ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
-            isActive ? Color.White : LauncherTheme.Foreground,
-            null,
-            10f,
-            isActive,
-            26,
-            3f);
-        var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, (int)(26 * density));
-        lp.SetMargins(0, 0, (int)(6 * density), 0);
-        btn.LayoutParameters = lp;
-        btn.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
-        btn.Click += (_, _) => onClick();
-        return btn;
-    }
-
-    private void ApplyFilterChange()
-    {
-        var density = Resources?.DisplayMetrics?.Density ?? 1f;
-        if (_filtersPanel != null && _filtersPanel.Parent is ViewGroup parent)
-        {
-            var idx = parent.IndexOfChild(_filtersPanel);
-            parent.RemoveViewAt(idx);
-            _filtersPanel = BuildFiltersPanel(density);
-            _filtersPanel.Visibility = _filtersVisible ? ViewStates.Visible : ViewStates.Gone;
-            parent.AddView(_filtersPanel, idx);
-        }
-        UpdateFilterButtonState();
-        RenderServerList();
-    }
-
-    private void UpdateFilterButtonState()
-    {
-        if (_filterBtn == null) return;
-        var hasActiveFilters = _filterLanguage != "all" || _filterRegion != "all" || _filterHideEmpty || _filterHideFull;
-        _filterBtn.SetTextColor(hasActiveFilters ? LauncherTheme.NanoGold : LauncherTheme.Foreground);
-        _filterBtn.Background = hasActiveFilters
-            ? LauncherTheme.CreateBox(LauncherTheme.ControlHigh, 3)
-            : LauncherTheme.CreateBox(LauncherTheme.ControlMid, 3);
+        return status.RunLevel == 1 ? GetString(Resource.String.launcher_in_round) : GetString(Resource.String.launcher_online);
     }
 
     private void RenderDirectConnectView(float density)
@@ -1290,7 +1144,7 @@ public sealed class LauncherActivity : Activity
 
         var label = new TextView(this)
         {
-            Text = "Direct Server Address (ss14:// or host:port):",
+            Text = GetString(Resource.String.launcher_direct_address),
             TextSize = 12
         };
         label.SetTextColor(LauncherTheme.SubText);
@@ -1308,7 +1162,7 @@ public sealed class LauncherActivity : Activity
         directInput.SetPadding((int)(10 * density), (int)(8 * density), (int)(10 * density), (int)(8 * density));
         box.AddView(directInput);
 
-        var connectBtn = LauncherUiHelper.CreateButton(this, "Connect to Server", LauncherTheme.ControlHigh, Color.White, null, 13f, true, 38, 4f);
+        var connectBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_connect_server), LauncherTheme.ControlHigh, Color.White, null, 13f, true, 38, 4f);
         connectBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(38 * density))
         {
             TopMargin = (int)(12 * density)
@@ -1340,10 +1194,10 @@ public sealed class LauncherActivity : Activity
     {
         return runLevel switch
         {
-            0 => "Lobby",
-            1 => "In-Round",
-            2 => "Post-Round",
-            _ => "Online"
+            0 => GetString(Resource.String.launcher_lobby),
+            1 => GetString(Resource.String.launcher_in_round),
+            2 => GetString(Resource.String.launcher_post_round),
+            _ => GetString(Resource.String.launcher_online)
         };
     }
 
@@ -1377,14 +1231,14 @@ public sealed class LauncherActivity : Activity
             card.SetPadding((int)(12 * density), (int)(10 * density), (int)(12 * density), (int)(10 * density));
             var userText = new TextView(this)
             {
-                Text = $"Active Account: {current.Username}\nUser ID: {current.UserId}",
+                Text = FormatText(Resource.String.launcher_account_active, current.Username, current.UserId),
                 TextSize = 12.5f
             };
             userText.SetTextColor(LauncherTheme.SuccessText);
             card.AddView(userText);
             view.AddView(card);
 
-            var switchGuestBtn = LauncherUiHelper.CreateButton(this, "Play as Guest", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 12f, true, 36, 3f);
+            var switchGuestBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_play_guest), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 12f, true, 36, 3f);
             switchGuestBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(36 * density))
             {
                 TopMargin = (int)(10 * density)
@@ -1394,12 +1248,12 @@ public sealed class LauncherActivity : Activity
                 _storage.Data.ActiveUserId = null;
                 _storage.Save();
                 UpdateAccountButton();
-                Toast.MakeText(this, "Switched to Guest mode", ToastLength.Short)?.Show();
+                Toast.MakeText(this, GetString(Resource.String.launcher_guest_switched), ToastLength.Short)?.Show();
                 modal?.Dismiss();
             };
             view.AddView(switchGuestBtn);
 
-            var logoutBtn = LauncherUiHelper.CreateButton(this, "Log Out", LauncherTheme.ControlDanger, Color.White, null, 12f, true, 36, 3f);
+            var logoutBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_sign_out), LauncherTheme.ControlDanger, Color.White, null, 12f, true, 36, 3f);
             logoutBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(36 * density))
             {
                 TopMargin = (int)(8 * density)
@@ -1410,18 +1264,18 @@ public sealed class LauncherActivity : Activity
                 _storage.RemoveAccount(current.UserId);
                 try { File.Delete(Path.Combine(FilesDir?.AbsolutePath ?? "", "auth.json")); } catch {}
                 UpdateAccountButton();
-                Toast.MakeText(this, "Logged out", ToastLength.Short)?.Show();
+                Toast.MakeText(this, GetString(Resource.String.launcher_logged_out), ToastLength.Short)?.Show();
                 modal?.Dismiss();
             };
             view.AddView(logoutBtn);
         }
         else
         {
-            view.AddView(LauncherUiHelper.CreateSectionTitle(this, "SS14 Account Login", 0, 6));
+            view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_account_login), 0, 6));
 
             var uInput = LauncherUiHelper.CreateInput(
                 this,
-                "Username or Email",
+                GetString(Resource.String.launcher_account_username),
                 null,
                 global::Android.Text.InputTypes.ClassText | global::Android.Text.InputTypes.TextVariationEmailAddress,
                 global::Android.Views.InputMethods.ImeAction.Next);
@@ -1429,7 +1283,7 @@ public sealed class LauncherActivity : Activity
 
             var pInput = LauncherUiHelper.CreateInput(
                 this,
-                "Password",
+                GetString(Resource.String.launcher_account_password),
                 null,
                 global::Android.Text.InputTypes.ClassText | global::Android.Text.InputTypes.TextVariationPassword,
                 global::Android.Views.InputMethods.ImeAction.Done);
@@ -1441,7 +1295,7 @@ public sealed class LauncherActivity : Activity
 
             var tfaInput = LauncherUiHelper.CreateInput(
                 this,
-                "2FA Code (Authenticator)",
+                GetString(Resource.String.launcher_account_2fa),
                 null,
                 global::Android.Text.InputTypes.ClassNumber,
                 global::Android.Views.InputMethods.ImeAction.Done);
@@ -1470,7 +1324,7 @@ public sealed class LauncherActivity : Activity
                 }
             };
 
-            var loginBtn = LauncherUiHelper.CreateButton(this, "Log In", LauncherTheme.ControlHigh, Color.White, null, 12.5f, true, 36, 3f);
+            var loginBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_sign_in), LauncherTheme.ControlHigh, Color.White, null, 12.5f, true, 36, 3f);
             loginBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(36 * density))
             {
                 TopMargin = (int)(10 * density)
@@ -1480,7 +1334,7 @@ public sealed class LauncherActivity : Activity
                 var tfaVisible = tfaInput.Visibility == ViewStates.Visible;
                 HideKeyboard(tfaVisible ? tfaInput : pInput);
                 loginBtn.Enabled = false;
-                loginBtn.Text = "Logging in...";
+                loginBtn.Text = GetString(Resource.String.launcher_signing_in);
                 authStatusText.Visibility = ViewStates.Gone;
                 try
                 {
@@ -1502,27 +1356,27 @@ public sealed class LauncherActivity : Activity
                         }
                         catch {}
                         UpdateAccountButton();
-                        Toast.MakeText(this, $"Logged in as {res.Account.Username}", ToastLength.Short)?.Show();
+                        Toast.MakeText(this, FormatText(Resource.String.launcher_account_logged_in, res.Account.Username), ToastLength.Short)?.Show();
                         modal?.Dismiss();
                     }
                     else if (res.TfaRequired)
                     {
                         tfaInput.Visibility = ViewStates.Visible;
                         tfaInput.RequestFocus();
-                        authStatusText.Text = "Enter the 6-digit 2FA code from your authenticator app and press Log In.";
+                        authStatusText.Text = GetString(Resource.String.launcher_account_2fa_hint);
                         authStatusText.Visibility = ViewStates.Visible;
                     }
                     else
                     {
-                        authStatusText.Text = res.ErrorMessage ?? "Authentication failed.";
+                        authStatusText.Text = res.ErrorMessage ?? GetString(Resource.String.launcher_account_error);
                         authStatusText.Visibility = ViewStates.Visible;
-                        Toast.MakeText(this, $"Error: {res.ErrorMessage}", ToastLength.Long)?.Show();
+                        Toast.MakeText(this, FormatText(Resource.String.launcher_error_details, res.ErrorMessage), ToastLength.Long)?.Show();
                     }
                 }
                 finally
                 {
                     loginBtn.Enabled = true;
-                    loginBtn.Text = "Log In";
+                    loginBtn.Text = GetString(Resource.String.launcher_sign_in);
                 }
             };
             view.AddView(loginBtn);
@@ -1547,7 +1401,7 @@ public sealed class LauncherActivity : Activity
                 }
             };
 
-            var regBtn = LauncherUiHelper.CreateButton(this, "Register SS14 Account (Web)", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11.5f, false, 34, 3f);
+            var regBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_register), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11.5f, false, 34, 3f);
             regBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(34 * density))
             {
                 TopMargin = (int)(6 * density)
@@ -1555,17 +1409,17 @@ public sealed class LauncherActivity : Activity
             regBtn.Click += (_, _) => OpenUrl("https://account.spacestation14.com/Identity/Account/Register");
             view.AddView(regBtn);
 
-            view.AddView(LauncherUiHelper.CreateSectionTitle(this, "Or Play as Guest", 12, 6));
+            view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_guest_alternative), 12, 6));
 
             var guestInput = LauncherUiHelper.CreateInput(
                 this,
-                "Guest Player Name",
+                GetString(Resource.String.launcher_guest_name_input),
                 _storage.Data.GuestUsername,
                 global::Android.Text.InputTypes.ClassText,
                 global::Android.Views.InputMethods.ImeAction.Done);
             view.AddView(guestInput);
 
-            var guestSaveBtn = LauncherUiHelper.CreateButton(this, "Save Guest Name", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11.5f, true, 34, 3f);
+            var guestSaveBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_save_guest_name), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11.5f, true, 34, 3f);
             guestSaveBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)(34 * density))
             {
                 TopMargin = (int)(8 * density)
@@ -1575,7 +1429,7 @@ public sealed class LauncherActivity : Activity
                 HideKeyboard(guestInput);
                 _storage.SetGuestUsername(guestInput.Text ?? "AndroidPlayer");
                 UpdateAccountButton();
-                Toast.MakeText(this, "Guest name saved", ToastLength.Short)?.Show();
+                Toast.MakeText(this, GetString(Resource.String.launcher_guest_saved), ToastLength.Short)?.Show();
                 modal?.Dismiss();
             };
             guestInput.EditorAction += (_, e) =>
@@ -1592,9 +1446,9 @@ public sealed class LauncherActivity : Activity
 
         modal = LauncherUiHelper.CreateThemedModal(
             this,
-            "Space Station 14 Account",
+            GetString(Resource.String.launcher_account_title),
             view,
-            [new LauncherUiHelper.ModalAction("Close", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss())],
+            [new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_close), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss())],
             maxWidthDp: 460);
     }
 
@@ -1625,11 +1479,10 @@ public sealed class LauncherActivity : Activity
             BottomMargin = (int)(8 * density)
         };
 
-        var tabLayoutBtn = LauncherUiHelper.CreateButton(this, "Layout Editor", LauncherTheme.ControlHigh, Color.White, null, 11f, true, 30, 3f);
-        var tabButtonsBtn = LauncherUiHelper.CreateButton(this, "Buttons & Keys", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, true, 30, 3f);
-        var tabTuningBtn = LauncherUiHelper.CreateButton(this, "Sensitivity & Video", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, true, 30, 3f);
+        var tabLayoutBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_layout_editor), LauncherTheme.ControlHigh, Color.White, null, 11f, true, 30, 3f);
+        var tabTuningBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_sensitivity_video), LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, true, 30, 3f);
 
-        foreach (var (tb, margin) in new[] { (tabLayoutBtn, 6), (tabButtonsBtn, 6), (tabTuningBtn, 0) })
+        foreach (var (tb, margin) in new[] { (tabLayoutBtn, 6), (tabTuningBtn, 0) })
         {
             tb.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f)
             {
@@ -1677,7 +1530,7 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(6 * density)
         };
-        selectedCard.AddView(LauncherUiHelper.CreateSectionTitle(this, "Selected Control", 0, 2));
+        selectedCard.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_selected_control), 0, 2));
 
         var selectedInfoTv = new TextView(this)
         {
@@ -1693,8 +1546,8 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(5 * density)
         };
-        var selEditBtn = LauncherUiHelper.CreateButton(this, "Edit", LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
-        var selToggleBtn = LauncherUiHelper.CreateButton(this, "Hide", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        var selEditBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_edit), LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
+        var selToggleBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_hide), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
         selEditBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1.1f) { RightMargin = LauncherTheme.Dp(5) };
         selToggleBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 0.9f);
         editRow.AddView(selEditBtn);
@@ -1706,8 +1559,8 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(5 * density)
         };
-        var selMinusBtn = LauncherUiHelper.CreateButton(this, "Size -", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
-        var selPlusBtn = LauncherUiHelper.CreateButton(this, "Size +", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        var selMinusBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_size_down), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
+        var selPlusBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_size_up), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 10.5f, false, 30, 3f);
         selMinusBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f) { RightMargin = LauncherTheme.Dp(5) };
         selPlusBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f);
         sizeRow.AddView(selMinusBtn);
@@ -1719,63 +1572,50 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(5 * density)
         };
-        var snapBtn = LauncherUiHelper.CreateButton(this, "Snap: ON", LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
+        var snapBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_snap_on), LauncherTheme.ControlHigh, Color.White, null, 10.5f, true, 30, 3f);
         snapBtn.Click += (_, _) =>
         {
             previewCanvas.SnapToGrid = !previewCanvas.SnapToGrid;
-            snapBtn.Text = previewCanvas.SnapToGrid ? "Snap: ON" : "Snap: OFF";
+            snapBtn.Text = previewCanvas.SnapToGrid ? GetString(Resource.String.launcher_snap_on) : GetString(Resource.String.launcher_snap_off);
             snapBtn.Background = LauncherTheme.CreateBox(previewCanvas.SnapToGrid ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
             snapBtn.SetTextColor(previewCanvas.SnapToGrid ? Color.White : LauncherTheme.SubText);
             previewCanvas.Invalidate();
         };
-        var quickResetPosBtn = LauncherUiHelper.CreateButton(this, "Reset", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 10.5f, false, 30, 3f);
+        var resetLayoutBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_reset_layout), LauncherTheme.ControlMid, LauncherTheme.SubText, null, 10.5f, false, 30, 3f);
         snapBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1.1f) { RightMargin = LauncherTheme.Dp(5) };
-        quickResetPosBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 0.9f);
+        resetLayoutBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 0.9f);
         utilRow.AddView(snapBtn);
-        utilRow.AddView(quickResetPosBtn);
+        utilRow.AddView(resetLayoutBtn);
         sideCol.AddView(utilRow);
 
-        var quickAddBtn = LauncherUiHelper.CreateButton(this, "+ Add Custom Button", LauncherTheme.ControlMid, LauncherTheme.NanoGold, LauncherTheme.AccentBorder, 10.5f, true, 32, 3f);
+        var quickAddBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_add_custom_button), LauncherTheme.ControlMid, LauncherTheme.NanoGold, LauncherTheme.AccentBorder, 10.5f, true, 32, 3f);
         quickAddBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, LauncherTheme.Dp(32))
         {
             BottomMargin = (int)(6 * density)
         };
         sideCol.AddView(quickAddBtn);
 
+        var hiddenButtonsBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_hidden_buttons),
+            LauncherTheme.ControlMid, LauncherTheme.Foreground, heightDp: 32);
+        hiddenButtonsBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, LauncherTheme.Dp(32))
+        {
+            BottomMargin = LauncherTheme.Dp(6)
+        };
+        sideCol.AddView(hiddenButtonsBtn);
+
         var layoutTip = LauncherUiHelper.CreateBodyText(
             this,
-            "Drag stick or buttons on the canvas. Dashed boxes mark in-game HUD/chat safe zones.",
+            GetString(Resource.String.launcher_layout_tip),
             9.5f,
             LauncherTheme.SubText);
         sideCol.AddView(layoutTip);
 
-        // --- TAB 2: Buttons & Keys List ---
-        var buttonsTab = new ScrollView(this) { FillViewport = true, Visibility = ViewStates.Gone };
-        var buttonsCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        buttonsTab.AddView(buttonsCol);
-
-        var buttonsContainer = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        buttonsCol.AddView(buttonsContainer);
-
-        var buttonsBottomRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        buttonsBottomRow.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
-        {
-            TopMargin = (int)(8 * density)
-        };
-        var addListBtn = LauncherUiHelper.CreateButton(this, "+ Add Custom Button", LauncherTheme.ControlHigh, Color.White, null, 11f, true, 34, 3f);
-        addListBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(34), 1.1f) { RightMargin = LauncherTheme.Dp(6) };
-        var resetAllBtn = LauncherUiHelper.CreateButton(this, "Reset All to Default", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, false, 34, 3f);
-        resetAllBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(34), 1f);
-        buttonsBottomRow.AddView(addListBtn);
-        buttonsBottomRow.AddView(resetAllBtn);
-        buttonsCol.AddView(buttonsBottomRow);
-
-        // --- TAB 3: Sensitivity & Video ---
+        // --- TAB 2: Sensitivity & Video ---
         var tuningTab = new ScrollView(this) { FillViewport = true, Visibility = ViewStates.Gone };
         var tuningCol = new LinearLayout(this) { Orientation = Orientation.Vertical };
         tuningTab.AddView(tuningCol);
 
-        tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, "Touch Controls Tuning", 0, 6));
+        tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_touch_tuning), 0, 6));
 
         var touchEnabled = prefs?.GetBoolean("mobile_touch_enabled", true) ?? true;
         var touchRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -1786,13 +1626,13 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(6 * density)
         };
-        var touchLabel = LauncherUiHelper.CreateBodyText(this, "On-Screen Touch Controls", 12f, LauncherTheme.Foreground);
+        var touchLabel = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_touch_controls), 12f, LauncherTheme.Foreground);
         touchLabel.Typeface = Typeface.DefaultBold;
         touchLabel.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         touchRow.AddView(touchLabel);
         var touchToggleBtn = LauncherUiHelper.CreateButton(
             this,
-            touchEnabled ? "Enabled" : "Disabled",
+            touchEnabled ? GetString(Resource.String.launcher_enabled) : GetString(Resource.String.launcher_disabled),
             touchEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlDanger,
             Color.White,
             null,
@@ -1805,7 +1645,7 @@ public sealed class LauncherActivity : Activity
             touchEnabled = !touchEnabled;
             prefs?.Edit()?.PutBoolean("mobile_touch_enabled", touchEnabled)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
             MainActivity.LaunchCVars["mobile.touch_controls"] = touchEnabled ? "true" : "false";
-            touchToggleBtn.Text = touchEnabled ? "Enabled" : "Disabled";
+            touchToggleBtn.Text = touchEnabled ? GetString(Resource.String.launcher_enabled) : GetString(Resource.String.launcher_disabled);
             touchToggleBtn.Background = LauncherTheme.CreateBox(touchEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlDanger, 3);
         };
         touchRow.AddView(touchToggleBtn);
@@ -1820,13 +1660,13 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(6 * density)
         };
-        var floatLabel = LauncherUiHelper.CreateBodyText(this, "Floating Dynamic Thumbstick", 12f, LauncherTheme.Foreground);
+        var floatLabel = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_floating_stick), 12f, LauncherTheme.Foreground);
         floatLabel.Typeface = Typeface.DefaultBold;
         floatLabel.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
         floatRow.AddView(floatLabel);
         var floatToggleBtn = LauncherUiHelper.CreateButton(
             this,
-            floatingStick ? "Enabled" : "Fixed",
+            floatingStick ? GetString(Resource.String.launcher_enabled) : GetString(Resource.String.launcher_fixed),
             floatingStick ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
             Color.White,
             null,
@@ -1839,7 +1679,7 @@ public sealed class LauncherActivity : Activity
             floatingStick = !floatingStick;
             prefs?.Edit()?.PutBoolean("mobile_floating_stick", floatingStick)?.PutLong("mobile_last_launcher_edit_ticks", DateTime.UtcNow.Ticks)?.Apply();
             MainActivity.LaunchCVars["mobile.floating_stick"] = floatingStick ? "true" : "false";
-            floatToggleBtn.Text = floatingStick ? "Enabled" : "Fixed";
+            floatToggleBtn.Text = floatingStick ? GetString(Resource.String.launcher_enabled) : GetString(Resource.String.launcher_fixed);
             floatToggleBtn.Background = LauncherTheme.CreateBox(floatingStick ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
         };
         floatRow.AddView(floatToggleBtn);
@@ -1847,8 +1687,8 @@ public sealed class LauncherActivity : Activity
 
         tuningCol.AddView(LauncherUiHelper.CreateSliderRow(
             this,
-            "Controls Scale",
-            "Overall size of on-screen action buttons",
+            GetString(Resource.String.launcher_controls_scale),
+            GetString(Resource.String.launcher_controls_scale_hint),
             0.8f, 2.8f, 0.05f,
             state.ControlsScale,
             v => $"{MathF.Round(v * 100)}%",
@@ -1863,8 +1703,8 @@ public sealed class LauncherActivity : Activity
 
         tuningCol.AddView(LauncherUiHelper.CreateSliderRow(
             this,
-            "Controls Opacity",
-            "Transparency of joystick and overlay buttons",
+            GetString(Resource.String.launcher_controls_opacity),
+            GetString(Resource.String.launcher_controls_opacity_hint),
             0.3f, 1.0f, 0.05f,
             state.ControlsOpacity,
             v => $"{MathF.Round(v * 100)}%",
@@ -1878,8 +1718,8 @@ public sealed class LauncherActivity : Activity
 
         tuningCol.AddView(LauncherUiHelper.CreateSliderRow(
             this,
-            "Joystick Scale",
-            "Radius multiplier for virtual movement stick",
+            GetString(Resource.String.launcher_stick_scale),
+            GetString(Resource.String.launcher_stick_scale_hint),
             0.6f, 1.6f, 0.05f,
             state.StickScale,
             v => $"{MathF.Round(v * 100)}%",
@@ -1892,13 +1732,13 @@ public sealed class LauncherActivity : Activity
                 previewCanvas.Invalidate();
             }));
 
-        tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, "Display & Performance", 8, 6));
+        tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_display_performance), 8, 6));
 
         var currentGuiScale = prefs?.GetFloat("gui_scale", 1.0f) ?? 1.0f;
         tuningCol.AddView(LauncherUiHelper.CreateSliderRow(
             this,
-            "In-Game UI Scale",
-            "Scale of chat, inventory, windows and menus",
+            GetString(Resource.String.launcher_game_ui_scale),
+            GetString(Resource.String.launcher_game_ui_scale_hint),
             0.75f, 1.5f, 0.05f,
             currentGuiScale,
             v => $"{MathF.Round(v * 100)}%",
@@ -1915,7 +1755,7 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(6 * density)
         };
-        var resLabel = LauncherUiHelper.CreateBodyText(this, "Render Surface Resolution", 12f, LauncherTheme.Foreground);
+        var resLabel = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_render_resolution), 12f, LauncherTheme.Foreground);
         resLabel.Typeface = Typeface.DefaultBold;
         resCard.AddView(resLabel);
 
@@ -1926,7 +1766,7 @@ public sealed class LauncherActivity : Activity
             TopMargin = (int)(6 * density)
         };
         var resBtnList = new List<Button>();
-        foreach (var (text, val) in new (string text, string val)[] { ("Native", "native"), ("900p", "900p"), ("720p", "720p") })
+        foreach (var (text, val) in new (string text, string val)[] { (GetString(Resource.String.launcher_resolution_native), "native"), ("900p", "900p"), ("720p", "720p") })
         {
             var isSel = currentRes == val;
             var btn = LauncherUiHelper.CreateButton(this, text, isSel ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, isSel ? Color.White : LauncherTheme.Foreground, null, 11f, true, 30, 3f);
@@ -1955,7 +1795,7 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = (int)(6 * density)
         };
-        var gfxLabel = LauncherUiHelper.CreateBodyText(this, "Lighting & Graphics", 12f, LauncherTheme.Foreground);
+        var gfxLabel = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_lighting_graphics), 12f, LauncherTheme.Foreground);
         gfxLabel.Typeface = Typeface.DefaultBold;
         gfxCard.AddView(gfxLabel);
 
@@ -1966,7 +1806,7 @@ public sealed class LauncherActivity : Activity
             TopMargin = (int)(6 * density)
         };
         var gfxBtnList = new List<Button>();
-        foreach (var (text, val) in new (string text, string val)[] { ("Fast (FPS)", "fast"), ("Balanced", "balanced") })
+        foreach (var (text, val) in new (string text, string val)[] { (GetString(Resource.String.launcher_graphics_fast), "fast"), (GetString(Resource.String.launcher_graphics_balanced), "balanced") })
         {
             var isSel = currentGfx == val;
             var btn = LauncherUiHelper.CreateButton(this, text, isSel ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, isSel ? Color.White : LauncherTheme.Foreground, null, 11f, true, 30, 3f);
@@ -1988,45 +1828,30 @@ public sealed class LauncherActivity : Activity
         gfxCard.AddView(gfxBtnsLayout);
         tuningCol.AddView(gfxCard);
 
-        tuningCol.AddView(LauncherUiHelper.CreateSectionTitle(this, "Storage & Cache", 8, 6));
-        var cacheSizeBytes = ContentCacheManager.GetTotalCacheSizeBytes(this);
-        var clearCacheBtn = LauncherUiHelper.CreateButton(
-            this,
-            $"Clear Server Cache ({ContentCacheManager.FormatBytes(cacheSizeBytes)})",
-            LauncherTheme.ControlDanger,
-            Color.White,
-            null,
-            11.5f,
-            true,
-            34,
-            3f);
-        clearCacheBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, LauncherTheme.Dp(34));
-        clearCacheBtn.Click += (_, _) =>
-        {
-            var freed = ContentCacheManager.ClearAllCache(this, _storage);
-            clearCacheBtn.Text = "Clear Server Cache (0 MB)";
-            Toast.MakeText(this, $"Cleared {ContentCacheManager.FormatBytes(freed)} of server assets", ToastLength.Short)?.Show();
-        };
-        tuningCol.AddView(clearCacheBtn);
+        AddDownloadSettings(tuningCol);
 
         contentHost.AddView(layoutTab);
-        contentHost.AddView(buttonsTab);
         contentHost.AddView(tuningTab);
+
+        void SetSelectionControlsEnabled(bool enabled)
+        {
+            foreach (var button in new[] { selEditBtn, selToggleBtn, selMinusBtn, selPlusBtn })
+            {
+                button.Enabled = enabled;
+                button.Alpha = enabled ? 1f : 0.45f;
+            }
+        }
 
         void UpdateSelectedInfo()
         {
+            var hasHiddenButtons = state.Buttons.Any(button => button.IsDeleted);
+            hiddenButtonsBtn.Enabled = hasHiddenButtons;
+            hiddenButtonsBtn.Alpha = hasHiddenButtons ? 1f : 0.45f;
             if (previewCanvas.SelectedId == "stick")
             {
                 var sp = state.StickCustomPosition ?? state.StickDefaultPosition;
-                selectedInfoTv.Text = $"STICK (Joystick) • X:{sp.X:F0} Y:{sp.Y:F0}";
-                selEditBtn.Enabled = false;
-                selEditBtn.Alpha = 0.45f;
-                selToggleBtn.Enabled = false;
-                selToggleBtn.Alpha = 0.45f;
-                selMinusBtn.Enabled = false;
-                selMinusBtn.Alpha = 0.45f;
-                selPlusBtn.Enabled = false;
-                selPlusBtn.Alpha = 0.45f;
+                selectedInfoTv.Text = FormatText(Resource.String.launcher_stick_selected, sp.X, sp.Y);
+                SetSelectionControlsEnabled(false);
                 return;
             }
 
@@ -2034,104 +1859,49 @@ public sealed class LauncherActivity : Activity
                       ?? state.Buttons.FirstOrDefault(b => !b.IsDeleted);
             if (sel == null)
             {
-                selectedInfoTv.Text = "No active button selected";
+                selectedInfoTv.Text = GetString(Resource.String.launcher_no_active_button);
+                SetSelectionControlsEnabled(false);
                 return;
             }
             previewCanvas.SelectedId = sel.Id;
             selectedInfoTv.Text = $"{sel.Label} [{sel.Key}] • {sel.Size:F0}px • ({sel.X:F0}, {sel.Y:F0})";
-            selEditBtn.Enabled = true;
-            selEditBtn.Alpha = 1f;
-            selToggleBtn.Enabled = true;
-            selToggleBtn.Alpha = 1f;
-            selToggleBtn.Text = sel.IsCustom ? "Delete" : "Hide";
-            selMinusBtn.Enabled = true;
-            selMinusBtn.Alpha = 1f;
-            selPlusBtn.Enabled = true;
-            selPlusBtn.Alpha = 1f;
+            SetSelectionControlsEnabled(true);
+            selToggleBtn.Text = sel.IsCustom ? GetString(Resource.String.launcher_delete) : GetString(Resource.String.launcher_hide);
         }
 
-        void PopulateButtonsList()
+        hiddenButtonsBtn.Click += (_, _) =>
         {
-            buttonsContainer.RemoveAllViews();
-            foreach (var b in state.Buttons)
+            var list = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            list.SetPadding(LauncherTheme.Dp(12), LauncherTheme.Dp(8), LauncherTheme.Dp(12), LauncherTheme.Dp(8));
+            Dialog? dialog = null;
+            foreach (var hidden in state.Buttons.Where(button => button.IsDeleted))
             {
-                var card = new LinearLayout(this)
+                var restore = LauncherUiHelper.CreateButton(this,
+                    FormatText(Resource.String.launcher_restore_button, hidden.Label), LauncherTheme.ControlMid);
+                restore.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, LauncherTheme.Dp(36))
                 {
-                    Orientation = Orientation.Horizontal,
-                    BaselineAligned = false
+                    BottomMargin = LauncherTheme.Dp(4)
                 };
-                card.Background = LauncherTheme.CreateBox(b.IsDeleted ? LauncherTheme.HeaderBackground : LauncherTheme.CardBackground, 4, LauncherTheme.Separator);
-                card.SetGravity(GravityFlags.CenterVertical);
-                card.SetPadding((int)(10 * density), (int)(6 * density), (int)(10 * density), (int)(6 * density));
-                card.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+                restore.Click += (_, _) =>
                 {
-                    BottomMargin = (int)(4 * density)
-                };
-
-                var dot = new View(this);
-                dot.Background = LauncherTheme.CreateBox(b.Accent, 6);
-                dot.LayoutParameters = new LinearLayout.LayoutParams(LauncherTheme.Dp(10), LauncherTheme.Dp(10))
-                {
-                    RightMargin = LauncherTheme.Dp(8)
-                };
-                card.AddView(dot);
-
-                var textCol = new LinearLayout(this)
-                {
-                    Orientation = Orientation.Vertical,
-                    LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f)
-                };
-                var title = LauncherUiHelper.CreateBodyText(this, b.Label + (b.IsDeleted ? " (Hidden)" : ""), 12f, b.IsDeleted ? LauncherTheme.SubText : LauncherTheme.Foreground);
-                title.Typeface = Typeface.DefaultBold;
-                textCol.AddView(title);
-                var subtitle = LauncherUiHelper.CreateBodyText(this, $"Key: {b.Key} | Size: {b.Size:F0}px | Pos: {b.X:F0},{b.Y:F0}" + (b.IsCustom ? " | Custom" : ""), 10f, LauncherTheme.SubText);
-                textCol.AddView(subtitle);
-                card.AddView(textCol);
-
-                var curBtn = b;
-                var editBtn = LauncherUiHelper.CreateButton(this, "Edit", LauncherTheme.ControlHigh, Color.White, null, 10f, true, 28, 3f);
-                editBtn.LayoutParameters = new LinearLayout.LayoutParams(LauncherTheme.Dp(54), LauncherTheme.Dp(28)) { RightMargin = LauncherTheme.Dp(4) };
-                editBtn.Click += (_, _) => ShowButtonEditorModal(curBtn, _ =>
-                {
+                    hidden.IsDeleted = false;
+                    previewCanvas.SelectedId = hidden.Id;
                     SaveControlsStateToPrefs(prefs, state);
-                    PopulateButtonsList();
                     previewCanvas.Invalidate();
                     UpdateSelectedInfo();
-                });
-                card.AddView(editBtn);
-
-                var toggleBtn = LauncherUiHelper.CreateButton(
-                    this,
-                    curBtn.IsDeleted ? "Show" : (curBtn.IsCustom ? "Del" : "Hide"),
-                    curBtn.IsDeleted ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
-                    curBtn.IsDeleted ? Color.White : LauncherTheme.SubText,
-                    null,
-                    10f,
-                    true,
-                    28,
-                    3f);
-                toggleBtn.LayoutParameters = new LinearLayout.LayoutParams(LauncherTheme.Dp(54), LauncherTheme.Dp(28));
-                toggleBtn.Click += (_, _) =>
-                {
-                    if (curBtn.IsCustom && !curBtn.IsDeleted)
-                        state.Buttons.Remove(curBtn);
-                    else
-                        curBtn.IsDeleted = !curBtn.IsDeleted;
-                    SaveControlsStateToPrefs(prefs, state);
-                    PopulateButtonsList();
-                    previewCanvas.Invalidate();
-                    UpdateSelectedInfo();
+                    dialog?.Dismiss();
                 };
-                card.AddView(toggleBtn);
-                buttonsContainer.AddView(card);
+                list.AddView(restore);
             }
-        }
+
+            dialog = LauncherUiHelper.CreateThemedModal(this, GetString(Resource.String.launcher_hidden_buttons),
+                list, [], maxWidthDp: 420);
+        };
 
         previewCanvas.OnSelectionChanged = _ => UpdateSelectedInfo();
         previewCanvas.OnLayoutCommitted = () =>
         {
             SaveControlsStateToPrefs(prefs, state);
-            PopulateButtonsList();
             UpdateSelectedInfo();
         };
 
@@ -2142,7 +1912,6 @@ public sealed class LauncherActivity : Activity
             ShowButtonEditorModal(sel, _ =>
             {
                 SaveControlsStateToPrefs(prefs, state);
-                PopulateButtonsList();
                 previewCanvas.Invalidate();
                 UpdateSelectedInfo();
             });
@@ -2157,7 +1926,6 @@ public sealed class LauncherActivity : Activity
             else
                 sel.IsDeleted = true;
             SaveControlsStateToPrefs(prefs, state);
-            PopulateButtonsList();
             previewCanvas.Invalidate();
             UpdateSelectedInfo();
         };
@@ -2169,7 +1937,6 @@ public sealed class LauncherActivity : Activity
             sel.Size = Math.Clamp(sel.Size + delta, 40f, 180f);
             sel.HasCustomSize = true;
             SaveControlsStateToPrefs(prefs, state);
-            PopulateButtonsList();
             previewCanvas.Invalidate();
             UpdateSelectedInfo();
         }
@@ -2186,7 +1953,6 @@ public sealed class LauncherActivity : Activity
                 state.Buttons.Add(created);
                 previewCanvas.SelectedId = created.Id;
                 SaveControlsStateToPrefs(prefs, state);
-                PopulateButtonsList();
                 previewCanvas.Invalidate();
                 UpdateSelectedInfo();
             });
@@ -2202,44 +1968,39 @@ public sealed class LauncherActivity : Activity
             state.Buttons.Clear();
             state.Buttons.AddRange(fresh.Buttons);
             previewCanvas.SelectedId = "use";
-            PopulateButtonsList();
             previewCanvas.Invalidate();
             UpdateSelectedInfo();
-            Toast.MakeText(this, "Controls layout reset to default", ToastLength.Short)?.Show();
+            Toast.MakeText(this, GetString(Resource.String.launcher_controls_reset_toast), ToastLength.Short)?.Show();
         }
 
         quickAddBtn.Click += (_, _) => HandleAddNewButton();
-        addListBtn.Click += (_, _) => HandleAddNewButton();
-        quickResetPosBtn.Click += (_, _) => HandleResetAll();
-        resetAllBtn.Click += (_, _) => HandleResetAll();
+        resetLayoutBtn.Click += (_, _) => HandleResetAll();
 
-        void SwitchSettingsTab(int idx)
+        void SwitchSettingsTab(bool showTuning)
         {
-            layoutTab.Visibility = idx == 0 ? ViewStates.Visible : ViewStates.Gone;
-            buttonsTab.Visibility = idx == 1 ? ViewStates.Visible : ViewStates.Gone;
-            tuningTab.Visibility = idx == 2 ? ViewStates.Visible : ViewStates.Gone;
-
-            Button[] tabs = [tabLayoutBtn, tabButtonsBtn, tabTuningBtn];
-            for (var i = 0; i < tabs.Length; i++)
-            {
-                var active = i == idx;
-                tabs[i].Background = LauncherTheme.CreateBox(active ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
-                tabs[i].SetTextColor(active ? Color.White : LauncherTheme.SubText);
-            }
+            layoutTab.Visibility = showTuning ? ViewStates.Gone : ViewStates.Visible;
+            tuningTab.Visibility = showTuning ? ViewStates.Visible : ViewStates.Gone;
+            ApplyTabStyle(tabLayoutBtn, !showTuning);
+            ApplyTabStyle(tabTuningBtn, showTuning);
         }
 
-        tabLayoutBtn.Click += (_, _) => SwitchSettingsTab(0);
-        tabButtonsBtn.Click += (_, _) => SwitchSettingsTab(1);
-        tabTuningBtn.Click += (_, _) => SwitchSettingsTab(2);
+        tabLayoutBtn.Click += (_, _) => SwitchSettingsTab(showTuning: false);
+        tabTuningBtn.Click += (_, _) => SwitchSettingsTab(showTuning: true);
 
-        PopulateButtonsList();
         UpdateSelectedInfo();
 
         LauncherUiHelper.CreateThemedModal(
             this,
-            "Controls & Settings",
+            GetString(Resource.String.launcher_settings),
             root,
-            [new LauncherUiHelper.ModalAction("Done", LauncherTheme.ControlHigh, Color.White, d => d.Dismiss())],
+            [
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_language), LauncherTheme.ControlMid,
+                    LauncherTheme.Foreground, _ => ShowLauncherLanguageDialog()),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_hubs_settings), LauncherTheme.ControlMid,
+                    LauncherTheme.Foreground, _ => ShowHubSettings()),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_done), LauncherTheme.ControlHigh,
+                    Color.White, d => d.Dismiss(), 2f)
+            ],
             widthFraction: 0.92f,
             maxWidthDp: 820,
             wrapBodyInScroll: false,
@@ -2253,24 +2014,61 @@ public sealed class LauncherActivity : Activity
         var view = new LinearLayout(this) { Orientation = Orientation.Vertical };
         view.SetPadding((int)(16 * density), (int)(12 * density), (int)(16 * density), (int)(12 * density));
 
-        view.AddView(LauncherUiHelper.CreateSectionTitle(this, "Button Label", 0, 4));
-        var nameInput = LauncherUiHelper.CreateInput(this, "Label (e.g. USE, TAB, E)", existing?.Label ?? "E");
+        view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_editor_label), 0, 4));
+        var nameInput = LauncherUiHelper.CreateInput(this, GetString(Resource.String.launcher_editor_label_hint), existing?.Label ?? "E");
         view.AddView(nameInput);
 
-        view.AddView(LauncherUiHelper.CreateSectionTitle(this, "Key Code / Action", 10, 4));
-        var keyInput = LauncherUiHelper.CreateInput(this, "Key (E, Z, Q, Space, Shift, Control, Alt, Tab, 1-4)", existing?.Key ?? "E");
+        view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_editor_key), 10, 4));
+        var keyInput = LauncherUiHelper.CreateInput(this, GetString(Resource.String.launcher_editor_key_hint), existing?.Key ?? "E");
         view.AddView(keyInput);
 
-        var lastQuickKey = existing?.Key ?? "E";
-        var presetRows = new (string Label, string Key)[][]
+        var lastPresetLabel = isNew ? nameInput.Text : null;
+        var presetRows = new (string? DefaultLabel, string Key, int LabelId)[][]
         {
-            [("Use (Z)", "Z"), ("Inter (E)", "E"), ("Hand (X)", "X"), ("Drop (Q)", "Q"), ("Bag (V)", "V")],
-            [("Combat (1)", "Num1"), ("Hotkey 2", "Num2"), ("Hotkey 3", "Num3"), ("Point (O)", "O"), ("Chat (T)", "T")],
-            [("Flash (F)", "F"), ("Swap (X)", "X"), ("Radio (;)", "Semicolon"), ("Space", "Space"), ("Tab", "Tab")],
-            [("Shift", "Shift"), ("Control", "Control"), ("Alt", "Alt"), ("Escape", "Escape"), ("Return", "Return")]
+            [
+                (null, nameof(EngineKey.MouseLeft), Resource.String.launcher_mouse_left),
+                (null, nameof(EngineKey.MouseRight), Resource.String.launcher_mouse_right),
+                (null, nameof(EngineKey.MouseMiddle), Resource.String.launcher_mouse_middle),
+                (null, nameof(EngineKey.MouseButton4), Resource.String.launcher_mouse_back),
+                (null, nameof(EngineKey.MouseButton5), Resource.String.launcher_mouse_forward)
+            ],
+            [
+                (null, nameof(EngineKey.MouseButton6), Resource.String.launcher_mouse_6),
+                (null, nameof(EngineKey.MouseButton7), Resource.String.launcher_mouse_7),
+                (null, nameof(EngineKey.MouseButton8), Resource.String.launcher_mouse_8),
+                (null, nameof(EngineKey.MouseButton9), Resource.String.launcher_mouse_9)
+            ],
+            [
+                ("USE", "Z", Resource.String.launcher_preset_use),
+                ("INTER", "E", Resource.String.launcher_preset_inter),
+                ("HAND", "X", Resource.String.launcher_preset_hand),
+                ("DROP", "Q", Resource.String.launcher_preset_drop),
+                ("BAG", "V", Resource.String.launcher_preset_bag)
+            ],
+            [
+                ("COMBAT", "Num1", Resource.String.launcher_preset_combat),
+                ("HOTKEY 2", "Num2", Resource.String.launcher_preset_hotkey_2),
+                ("HOTKEY 3", "Num3", Resource.String.launcher_preset_hotkey_3),
+                ("POINT", "O", Resource.String.launcher_preset_point),
+                ("CHAT", "T", Resource.String.launcher_preset_chat)
+            ],
+            [
+                ("FLASH", "F", Resource.String.launcher_preset_flash),
+                ("SWAP", "X", Resource.String.launcher_preset_swap),
+                ("RADIO", "Semicolon", Resource.String.launcher_preset_radio),
+                ("SPACE", "Space", Resource.String.launcher_preset_space),
+                ("TAB", "Tab", Resource.String.launcher_preset_tab)
+            ],
+            [
+                ("SHIFT", "Shift", Resource.String.launcher_preset_shift),
+                ("CONTROL", "Control", Resource.String.launcher_preset_control),
+                ("ALT", "Alt", Resource.String.launcher_preset_alt),
+                ("ESCAPE", "Escape", Resource.String.launcher_preset_escape),
+                ("RETURN", "Return", Resource.String.launcher_preset_return)
+            ]
         };
 
-        view.AddView(LauncherUiHelper.CreateSectionTitle(this, "Quick Action Presets", 10, 4));
+        view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_editor_presets), 10, 4));
         foreach (var row in presetRows)
         {
             var rowLayout = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -2280,8 +2078,9 @@ public sealed class LauncherActivity : Activity
             };
             for (var i = 0; i < row.Length; i++)
             {
-                var (pLabel, pKey) = row[i];
-                var qBtn = LauncherUiHelper.CreateButton(this, pLabel, LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 9.5f, false, 28, 2f);
+                var (defaultLabel, key, labelId) = row[i];
+                var label = GetString(labelId);
+                var qBtn = LauncherUiHelper.CreateButton(this, label, LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 9.5f, false, 28, 2f);
                 qBtn.SetPadding(LauncherTheme.Dp(4), 0, LauncherTheme.Dp(4), 0);
                 qBtn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(28), 1f)
                 {
@@ -2289,11 +2088,11 @@ public sealed class LauncherActivity : Activity
                 };
                 qBtn.Click += (_, _) =>
                 {
-                    keyInput.Text = pKey;
-                    var shortName = pLabel.Contains('(') ? pLabel.Substring(0, pLabel.IndexOf('(')).Trim().ToUpperInvariant() : pLabel.ToUpperInvariant();
-                    if (string.IsNullOrWhiteSpace(nameInput.Text) || nameInput.Text == lastQuickKey)
-                        nameInput.Text = shortName;
-                    lastQuickKey = shortName;
+                    keyInput.Text = key;
+                    var presetLabel = defaultLabel ?? label;
+                    if (string.IsNullOrWhiteSpace(nameInput.Text) || nameInput.Text == lastPresetLabel)
+                        nameInput.Text = presetLabel;
+                    lastPresetLabel = presetLabel;
                 };
                 rowLayout.AddView(qBtn);
             }
@@ -2303,8 +2102,8 @@ public sealed class LauncherActivity : Activity
         var selectedSize = existing?.Size ?? 96f;
         view.AddView(LauncherUiHelper.CreateSliderRow(
             this,
-            "Button Size",
-            "Diameter in logical UI pixels",
+            GetString(Resource.String.launcher_editor_size),
+            GetString(Resource.String.launcher_editor_size_hint),
             40f, 180f, 4f,
             selectedSize,
             v => $"{v:F0} px",
@@ -2312,11 +2111,11 @@ public sealed class LauncherActivity : Activity
 
         LauncherUiHelper.CreateThemedModal(
             this,
-            isNew ? "Add Screen Button" : $"Edit Button: {existing!.Label}",
+            isNew ? GetString(Resource.String.launcher_editor_add) : FormatText(Resource.String.launcher_editor_edit, existing!.Label),
             view,
             [
-                new LauncherUiHelper.ModalAction("Cancel", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 0.8f),
-                new LauncherUiHelper.ModalAction(isNew ? "Add Button" : "Save", LauncherTheme.ControlHigh, Color.White, d =>
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_cancel), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 0.8f),
+                new LauncherUiHelper.ModalAction(isNew ? GetString(Resource.String.launcher_add_button) : GetString(Resource.String.launcher_save), LauncherTheme.ControlHigh, Color.White, d =>
                 {
                     var btnText = string.IsNullOrWhiteSpace(nameInput.Text) ? "BTN" : nameInput.Text.Trim();
                     var btnKey = string.IsNullOrWhiteSpace(keyInput.Text) ? btnText : keyInput.Text.Trim();
@@ -2331,20 +2130,27 @@ public sealed class LauncherActivity : Activity
                     target.Size = selectedSize;
                     target.HasCustomSize = true;
                     onSaved(target);
-                    Toast.MakeText(this, isNew ? $"Button \"{btnText}\" added" : $"Saved \"{btnText}\"", ToastLength.Short)?.Show();
+                    Toast.MakeText(this, isNew ? FormatText(Resource.String.launcher_editor_added, btnText) : FormatText(Resource.String.launcher_editor_saved, btnText), ToastLength.Short)?.Show();
                     d.Dismiss();
                 }, 1.2f)
             ],
             widthFraction: 0.84f,
-            maxWidthDp: 560);
+            maxWidthDp: 560,
+            heightFraction: 0.88f);
     }
 
     private async Task StartConnectingAsync(string address)
     {
+        if (_cacheActionInProgress)
+        {
+            ShowCacheMessage(Resource.String.launcher_downloads_busy);
+            return;
+        }
+
         _storage.SetLastServer(address);
         _overlayBox.Visibility = ViewStates.Visible;
         _overlayProgress.Indeterminate = true;
-        _overlayText.Text = "Resolving server build info...";
+        _overlayText.Text = GetString(Resource.String.launcher_resolving_build);
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
 
         try
@@ -2355,14 +2161,15 @@ public sealed class LauncherActivity : Activity
             }
 
             ServerInfo? serverInfo = null;
+            var hubAddress = FindServerHub(address);
             for (var attempt = 1; attempt <= 2; attempt++)
             {
                 if (attempt > 1)
                 {
-                    _overlayText.Text = "Server preparing content, retrying...";
+                    _overlayText.Text = GetString(Resource.String.launcher_server_preparing);
                     await Task.Delay(2000);
                 }
-                serverInfo = await _hubClient.FetchServerInfoAsync(address);
+                serverInfo = await _hubClient.FetchServerInfoAsync(address, hubAddress);
                 if (serverInfo?.Build != null)
                     break;
             }
@@ -2376,8 +2183,8 @@ public sealed class LauncherActivity : Activity
                 Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
                 _overlayBox.Visibility = ViewStates.Gone;
                 var errMsg = serverInfo == null
-                    ? "Failed to reach server. Please ensure the server is online and try again."
-                    : "Server did not provide build or content information.";
+                    ? GetString(Resource.String.launcher_server_unreachable)
+                    : GetString(Resource.String.launcher_server_build_missing);
                 global::Android.Util.Log.Warn("SS14Launcher", errMsg);
                 Toast.MakeText(this, errMsg, ToastLength.Long)?.Show();
                 return;
@@ -2391,14 +2198,13 @@ public sealed class LauncherActivity : Activity
                 return;
             }
 
-            var cacheDir = Path.Combine(FilesDir?.AbsolutePath ?? AppContext.BaseDirectory, "content_cache");
-            Directory.CreateDirectory(cacheDir);
+            var cacheDir = ContentCacheManager.GetContentCacheDir(this);
             var serverAddress = parsedAddress.ToString();
             var connectAddress = UriHelper.GetConnectAddress(serverInfo, parsedAddress);
 
             string? targetZip = null;
 
-            var expectedHash = build.ManifestHash?.ToUpperInvariant() ?? build.Hash?.ToUpperInvariant();
+            var expectedHash = ContentCacheManager.GetBuildCacheKey(build.ManifestHash) ?? ContentCacheManager.GetBuildCacheKey(build.Hash);
             if (!string.IsNullOrEmpty(expectedHash))
             {
                 var cachedZip = Path.Combine(cacheDir, $"{expectedHash}.zip");
@@ -2413,7 +2219,7 @@ public sealed class LauncherActivity : Activity
             {
                 ContentCacheManager.PurgeOldBuildForServer(this, _storage, serverAddress, connectAddress, targetZip);
                 Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
-                _overlayText.Text = "Launching game...";
+                _overlayText.Text = GetString(Resource.String.launcher_launching_game);
                 LaunchGameWithZip(targetZip, serverInfo, serverAddress, forceFallback);
                 return;
             }
@@ -2423,7 +2229,7 @@ public sealed class LauncherActivity : Activity
             _pendingForceFallback = forceFallback;
 
             _overlayProgress.Indeterminate = true;
-            _overlayText.Text = "Downloading server content (check notification)...";
+            _overlayText.Text = GetString(Resource.String.launcher_downloading_server_content);
 
             var previousZipName = ContentCacheManager.FindDeltaBase(_storage, serverAddress, connectAddress, cacheDir);
             ContentDownloadService.Start(this, build, address, cacheDir, previousZipName, forceFallback);
@@ -2435,7 +2241,7 @@ public sealed class LauncherActivity : Activity
             global::Android.Util.Log.Error("SS14Launcher", $"StartConnectingAsync error: {ex}");
             RunOnUiThread(() =>
             {
-                Toast.MakeText(this, $"Connection error: {ex.Message}", ToastLength.Long)?.Show();
+                Toast.MakeText(this, FormatText(Resource.String.launcher_connect_failed, ex.Message), ToastLength.Long)?.Show();
             });
         }
     }
@@ -2504,8 +2310,8 @@ public sealed class LauncherActivity : Activity
             var msg = LauncherUiHelper.CreateBodyText(
                 this,
                 isNetworkError
-                    ? $"Failed to download engine '{ver}'.\nYou can retry the download, launch anyway on the built-in fallback engine ({fallbackVer}), or cancel."
-                    : $"Engine '{ver}' is not available for download yet.\nYou can try launching anyway on the built-in fallback engine ({fallbackVer}), or report this missing engine.",
+                    ? FormatText(Resource.String.launcher_engine_download_hint, ver, fallbackVer)
+                    : FormatText(Resource.String.launcher_engine_missing_hint, ver, fallbackVer),
                 12f,
                 LauncherTheme.Foreground);
             msg.SetPadding(0, 0, 0, (int)(10 * density));
@@ -2523,11 +2329,11 @@ public sealed class LauncherActivity : Activity
 
             LauncherUiHelper.CreateThemedModal(
                 this,
-                isNetworkError ? "Engine Download Failed" : "Engine Not Found",
+                isNetworkError ? GetString(Resource.String.launcher_engine_download_failed) : GetString(Resource.String.launcher_engine_not_found),
                 view,
                 [
                     new LauncherUiHelper.ModalAction(
-                        isNetworkError ? "Retry" : "Report Issue",
+                        isNetworkError ? GetString(Resource.String.launcher_retry) : GetString(Resource.String.launcher_report_issue),
                         LauncherTheme.ControlMid,
                         LauncherTheme.Foreground,
                         d =>
@@ -2545,7 +2351,7 @@ public sealed class LauncherActivity : Activity
                         },
                         1.1f),
                     new LauncherUiHelper.ModalAction(
-                        "Cancel",
+                        GetString(Resource.String.launcher_cancel),
                         LauncherTheme.RowAlternate,
                         LauncherTheme.Foreground,
                         d =>
@@ -2555,7 +2361,7 @@ public sealed class LauncherActivity : Activity
                         },
                         0.9f),
                     new LauncherUiHelper.ModalAction(
-                        "Run Anyway",
+                        GetString(Resource.String.launcher_run_anyway),
                         LauncherTheme.ControlHigh,
                         Color.White,
                         d =>
@@ -2591,7 +2397,7 @@ public sealed class LauncherActivity : Activity
         catch (Exception ex)
         {
             global::Android.Util.Log.Warn("SS14Launcher", $"Failed to open issue URL: {ex.Message}");
-            Toast.MakeText(this, "Could not open browser for GitHub issue.", ToastLength.Short)?.Show();
+            Toast.MakeText(this, GetString(Resource.String.launcher_cannot_open_issue), ToastLength.Short)?.Show();
         }
     }
 
@@ -2605,7 +2411,7 @@ public sealed class LauncherActivity : Activity
                 : "";
             ContentCacheManager.PurgeOldBuildForServer(this, _storage, serverAddress, connectAddress, targetZip);
             Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
-            _overlayText.Text = "Launching game...";
+            _overlayText.Text = GetString(Resource.String.launcher_launching_game);
             LaunchGameWithZip(targetZip, _pendingServerInfo, serverAddress, _pendingForceFallback);
         });
     }
@@ -2616,7 +2422,7 @@ public sealed class LauncherActivity : Activity
         {
             Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
             _overlayBox.Visibility = ViewStates.Gone;
-            Toast.MakeText(this, $"Download failed: {error}", ToastLength.Long)?.Show();
+            Toast.MakeText(this, FormatText(Resource.String.launcher_download_failed, error), ToastLength.Long)?.Show();
         });
     }
 
@@ -2775,16 +2581,16 @@ public sealed class LauncherActivity : Activity
                     view.SetPadding((int)(18 * density), (int)(14 * density), (int)(18 * density), (int)(14 * density));
                     view.AddView(LauncherUiHelper.CreateBodyText(
                         this,
-                        "The game crashed last time. You can view the crash report and share it with developers.\n\n" + CrashReporter.GetStatusLine(),
+                        GetString(Resource.String.launcher_crash_intro) + "\n\n" + CrashReporter.GetStatusLine(),
                         12f,
                         LauncherTheme.Foreground));
                     LauncherUiHelper.CreateThemedModal(
                         this,
-                        "Last Session Crashed",
+                        GetString(Resource.String.launcher_crash_dialog_title),
                         view,
                         [
-                            new LauncherUiHelper.ModalAction("Dismiss", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => { CrashReporter.MarkSeen(); d.Dismiss(); }, 0.9f),
-                            new LauncherUiHelper.ModalAction("View Report", LauncherTheme.ControlHigh, Color.White, d => { d.Dismiss(); ShowCrashReporterDialog(); }, 1.2f)
+                            new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_dismiss), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => { CrashReporter.MarkSeen(); d.Dismiss(); }, 0.9f),
+                            new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_view_report), LauncherTheme.ControlHigh, Color.White, d => { d.Dismiss(); ShowCrashReporterDialog(); }, 1.2f)
                         ],
                         onCancel: CrashReporter.MarkSeen,
                         widthFraction: 0.80f,
@@ -2817,12 +2623,12 @@ public sealed class LauncherActivity : Activity
         var btnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         btnRow.SetPadding(0, 0, 0, (int)(8 * density));
 
-        var logView = LauncherUiHelper.CreateBodyText(this, string.IsNullOrWhiteSpace(preview) ? "(empty)" : preview, 10f, LauncherTheme.Foreground);
+        var logView = LauncherUiHelper.CreateBodyText(this, string.IsNullOrWhiteSpace(preview) ? GetString(Resource.String.launcher_crash_empty) : preview, 10f, LauncherTheme.Foreground);
         logView.SetTextIsSelectable(true);
         logView.Background = LauncherTheme.CreateBox(LauncherTheme.InputBackground, 4, LauncherTheme.Separator);
         logView.SetPadding((int)(10 * density), (int)(8 * density), (int)(10 * density), (int)(8 * density));
 
-        var clearBtn = LauncherUiHelper.CreateButton(this, "Clear Logs", LauncherTheme.ControlDanger, Color.White, null, 11f, true, 32, 3f);
+        var clearBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_clear_logs), LauncherTheme.ControlDanger, Color.White, null, 11f, true, 32, 3f);
         clearBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(32 * density), 1f)
         {
             RightMargin = (int)(6 * density)
@@ -2831,11 +2637,11 @@ public sealed class LauncherActivity : Activity
         {
             ClearCrashReports();
             status.Text = CrashReporter.GetStatusLine();
-            logView.Text = "(cleared)";
+            logView.Text = GetString(Resource.String.launcher_crash_cleared);
         };
         btnRow.AddView(clearBtn);
 
-        var issuesBtn = LauncherUiHelper.CreateButton(this, "GitHub Issues", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 32, 3f);
+        var issuesBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_github_issues), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 32, 3f);
         issuesBtn.LayoutParameters = new LinearLayout.LayoutParams(0, (int)(32 * density), 1f);
         issuesBtn.Click += (_, _) => OpenUrl("https://github.com/SolomonNumb1/space-station-14-mobile/issues");
         btnRow.AddView(issuesBtn);
@@ -2845,12 +2651,12 @@ public sealed class LauncherActivity : Activity
 
         LauncherUiHelper.CreateThemedModal(
             this,
-            "Crash Report & Logs",
+            GetString(Resource.String.launcher_crash_logs_title),
             view,
             [
-                new LauncherUiHelper.ModalAction("Copy", LauncherTheme.ControlMid, LauncherTheme.Foreground, _ => CopyCrashReport(), 0.9f),
-                new LauncherUiHelper.ModalAction("Share", LauncherTheme.ControlHigh, Color.White, _ => ShareCrashReport(), 1f),
-                new LauncherUiHelper.ModalAction("Close", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => { CrashReporter.MarkSeen(); d.Dismiss(); }, 0.9f)
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_copy), LauncherTheme.ControlMid, LauncherTheme.Foreground, _ => CopyCrashReport(), 0.9f),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_share), LauncherTheme.ControlHigh, Color.White, _ => ShareCrashReport(), 1f),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_close), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => { CrashReporter.MarkSeen(); d.Dismiss(); }, 0.9f)
             ],
             onCancel: CrashReporter.MarkSeen,
             widthFraction: 0.90f,
@@ -2872,7 +2678,7 @@ public sealed class LauncherActivity : Activity
         }
         catch (Exception ex)
         {
-            Toast.MakeText(this, $"Share failed: {ex.Message}", ToastLength.Short)?.Show();
+            Toast.MakeText(this, FormatText(Resource.String.launcher_share_failed, ex.Message), ToastLength.Short)?.Show();
         }
     }
 
@@ -2884,11 +2690,11 @@ public sealed class LauncherActivity : Activity
             var clipboard = GetSystemService(ClipboardService) as ClipboardManager;
             if (clipboard != null)
                 clipboard.PrimaryClip = ClipData.NewPlainText("SS14 crash report", report);
-            Toast.MakeText(this, "Crash report copied to clipboard", ToastLength.Short)?.Show();
+            Toast.MakeText(this, GetString(Resource.String.launcher_crash_copied), ToastLength.Short)?.Show();
         }
         catch (Exception ex)
         {
-            Toast.MakeText(this, $"Copy failed: {ex.Message}", ToastLength.Short)?.Show();
+            Toast.MakeText(this, FormatText(Resource.String.launcher_copy_failed, ex.Message), ToastLength.Short)?.Show();
         }
     }
 
@@ -2897,7 +2703,7 @@ public sealed class LauncherActivity : Activity
         try
         {
             CrashReporter.Clear();
-            Toast.MakeText(this, "Crash reports cleared", ToastLength.Short)?.Show();
+            Toast.MakeText(this, GetString(Resource.String.launcher_crash_reports_cleared), ToastLength.Short)?.Show();
         }
         catch { }
     }
@@ -2954,7 +2760,7 @@ public sealed class LauncherActivity : Activity
         {
             BottomMargin = dp(8)
         };
-        var serverStatusTv = LauncherUiHelper.CreateBodyText(this, "Status: Checking...", 12f, LauncherTheme.Foreground);
+        var serverStatusTv = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_sandbox_status_checking), 12f, LauncherTheme.Foreground);
         serverStatusTv.Typeface = Typeface.DefaultBold;
         var lanInfoTv = LauncherUiHelper.CreateBodyText(this, "", 11f, LauncherTheme.SubText);
         statusCard.AddView(serverStatusTv);
@@ -2962,7 +2768,7 @@ public sealed class LauncherActivity : Activity
         body.AddView(statusCard);
 
         // Map selection
-        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Map", 2, 4));
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_sandbox_map), 2, 4));
         var mapRow = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
@@ -2973,14 +2779,16 @@ public sealed class LauncherActivity : Activity
         };
         mapRow.SetGravity(GravityFlags.CenterVertical);
 
-        static string FormatMapLabel(string mapId)
+        string FormatMapLabel(string mapId)
         {
+            if (string.IsNullOrWhiteSpace(mapId))
+                return GetString(Resource.String.launcher_default_map);
             foreach (var (id, label) in LocalServerConfig.BundledMaps)
             {
                 if (string.Equals(id, mapId, StringComparison.OrdinalIgnoreCase))
                     return label;
             }
-            return string.IsNullOrWhiteSpace(mapId) ? "Server / Config Default" : mapId;
+            return mapId;
         }
 
         var mapValueBtn = LauncherUiHelper.CreateButton(
@@ -3007,7 +2815,7 @@ public sealed class LauncherActivity : Activity
         body.AddView(mapRow);
 
         // Port and LAN row
-        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Network (LAN / Port)", 2, 4));
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_sandbox_network), 2, 4));
         var netRow = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal,
@@ -3020,7 +2828,7 @@ public sealed class LauncherActivity : Activity
 
         var portInput = LauncherUiHelper.CreateInput(
             this,
-            "Port (32124)",
+            GetString(Resource.String.launcher_sandbox_port),
             cfg.Port.ToString(CultureInfo.InvariantCulture),
             global::Android.Text.InputTypes.ClassNumber,
             global::Android.Views.InputMethods.ImeAction.Done);
@@ -3032,7 +2840,7 @@ public sealed class LauncherActivity : Activity
 
         var lanToggleBtn = LauncherUiHelper.CreateButton(
             this,
-            cfg.LanEnabled ? "LAN (Wi-Fi): ON" : "LAN (Wi-Fi): OFF",
+            cfg.LanEnabled ? GetString(Resource.String.launcher_lan_on) : GetString(Resource.String.launcher_lan_off),
             cfg.LanEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid,
             Color.White,
             null,
@@ -3045,14 +2853,14 @@ public sealed class LauncherActivity : Activity
         {
             cfg.LanEnabled = !cfg.LanEnabled;
             cfg.Save(this);
-            lanToggleBtn.Text = cfg.LanEnabled ? "LAN (Wi-Fi): ON" : "LAN (Wi-Fi): OFF";
+            lanToggleBtn.Text = cfg.LanEnabled ? GetString(Resource.String.launcher_lan_on) : GetString(Resource.String.launcher_lan_off);
             lanToggleBtn.Background = LauncherTheme.CreateBox(cfg.LanEnabled ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3f);
         };
         netRow.AddView(lanToggleBtn);
         body.AddView(netRow);
 
         // Custom Server Folder
-        body.AddView(LauncherUiHelper.CreateSectionTitle(this, "Custom Server Folder (Optional)", 2, 4));
+        body.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_sandbox_custom_folder), 2, 4));
         var customDirInput = LauncherUiHelper.CreateInput(
             this,
             "Leave empty for built-in server, or pick a folder",
@@ -3074,7 +2882,7 @@ public sealed class LauncherActivity : Activity
                 BottomMargin = dp(4)
             }
         };
-        var pickFolderBtn = LauncherUiHelper.CreateButton(this, "Browse Folder", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 32, 3f);
+        var pickFolderBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_browse_folder), LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, false, 32, 3f);
         pickFolderBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(32), 1f) { RightMargin = dp(6) };
         pickFolderBtn.Click += (_, _) =>
         {
@@ -3086,12 +2894,12 @@ public sealed class LauncherActivity : Activity
             }
             catch (Exception ex)
             {
-                Toast.MakeText(this, $"Folder picker unavailable: {ex.Message}", ToastLength.Short)?.Show();
+                Toast.MakeText(this, FormatText(Resource.String.launcher_folder_picker_failed, ex.Message), ToastLength.Short)?.Show();
             }
         };
         folderBtnRow.AddView(pickFolderBtn);
 
-        var clearFolderBtn = LauncherUiHelper.CreateButton(this, "Use Built-in", LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, false, 32, 3f);
+        var clearFolderBtn = LauncherUiHelper.CreateButton(this, GetString(Resource.String.launcher_use_builtin), LauncherTheme.ControlMid, LauncherTheme.SubText, null, 11f, false, 32, 3f);
         clearFolderBtn.LayoutParameters = new LinearLayout.LayoutParams(0, dp(32), 1f);
         clearFolderBtn.Click += (_, _) =>
         {
@@ -3099,7 +2907,7 @@ public sealed class LauncherActivity : Activity
             cfg.CustomServerDir = string.Empty;
             cfg.Save(this);
             if (_sandboxFolderStatusText != null)
-                _sandboxFolderStatusText.Text = "Using built-in RobustToolbox 298.0.0 server.";
+                _sandboxFolderStatusText.Text = GetString(Resource.String.launcher_sandbox_using_builtin);
         };
         folderBtnRow.AddView(clearFolderBtn);
         body.AddView(folderBtnRow);
@@ -3107,8 +2915,8 @@ public sealed class LauncherActivity : Activity
         var folderHintTv = LauncherUiHelper.CreateBodyText(
             this,
             string.IsNullOrWhiteSpace(cfg.CustomServerDir)
-                ? "Supports folder with Resources/, resources.zip, server.toml, or Content.Server.dll."
-                : $"Active custom folder: {cfg.CustomServerDir}",
+                ? GetString(Resource.String.launcher_sandbox_folder_hint)
+                : FormatText(Resource.String.launcher_sandbox_active_folder, cfg.CustomServerDir),
             10.5f,
             LauncherTheme.SubText);
         _sandboxFolderStatusText = folderHintTv;
@@ -3128,7 +2936,7 @@ public sealed class LauncherActivity : Activity
 
         var actions = new List<LauncherUiHelper.ModalAction>
         {
-            new("Start & Play", LauncherTheme.ControlHigh, Color.White, d =>
+            new(GetString(Resource.String.launcher_start_play), LauncherTheme.ControlHigh, Color.White, d =>
             {
                 var currentCfg = ReadUiConfig();
                 if (!LocalServerConfig.IsServerRunning(this, filesDir))
@@ -3143,7 +2951,7 @@ public sealed class LauncherActivity : Activity
                     LaunchOfflineSandbox(currentCfg, keepAlive: true);
                 }
             }, 1.25f),
-            new("Start / Stop", LauncherTheme.ControlMid, Color.White, d =>
+            new(GetString(Resource.String.launcher_start_stop), LauncherTheme.ControlMid, Color.White, d =>
             {
                 var currentCfg = ReadUiConfig();
                 if (LocalServerConfig.IsServerRunning(this, filesDir))
@@ -3155,7 +2963,7 @@ public sealed class LauncherActivity : Activity
                     StartManagedLocalServer(currentCfg);
                 }
             }, 1f),
-            new("Console", LauncherTheme.ControlMid, LauncherTheme.NanoGold, d =>
+            new(GetString(Resource.String.launcher_console), LauncherTheme.ControlMid, LauncherTheme.NanoGold, d =>
             {
                 var conn = EnsureLauncherServerBound();
                 ServerConsoleDialogHelper.Show(
@@ -3168,7 +2976,7 @@ public sealed class LauncherActivity : Activity
 
         var modal = LauncherUiHelper.CreateThemedModal(
             this,
-            "Offline Sandbox & Local Server",
+            GetString(Resource.String.launcher_sandbox_local_server),
             body,
             actions,
             cancelable: true,
@@ -3188,29 +2996,29 @@ public sealed class LauncherActivity : Activity
             if (running)
             {
                 serverStatusTv.Text = state == "ready"
-                    ? $"Status: Running ({(activeLan ? "LAN" : "Local")} • :{activePort})"
-                    : $"Status: Starting server on :{activePort}...";
+                    ? FormatText(Resource.String.launcher_sandbox_running, GetString(activeLan ? Resource.String.launcher_server_lan : Resource.String.launcher_server_local), activePort)
+                    : FormatText(Resource.String.launcher_sandbox_starting, activePort);
                 serverStatusTv.SetTextColor(state == "ready" ? LauncherTheme.SuccessText : LauncherTheme.NanoGold);
                 if (activeLan)
                 {
                     var ips = LocalServerConfig.GetLocalIpv4Addresses();
                     lanInfoTv.Text = ips.Count > 0
-                        ? $"Connect from LAN: {string.Join(", ", ips.Select(ip => $"{ip}:{activePort}"))}"
-                        : $"Listening on 0.0.0.0:{activePort} (check Wi-Fi connection)";
+                        ? FormatText(Resource.String.launcher_sandbox_connect_lan, string.Join(", ", ips.Select(ip => $"{ip}:{activePort}")))
+                        : FormatText(Resource.String.launcher_sandbox_listening, activePort);
                 }
                 else
                 {
-                    lanInfoTv.Text = $"Local loopback only: 127.0.0.1:{activePort}";
+                    lanInfoTv.Text = FormatText(Resource.String.launcher_sandbox_loopback, activePort);
                 }
             }
             else
             {
-                serverStatusTv.Text = "Status: Stopped";
+                serverStatusTv.Text = GetString(Resource.String.launcher_sandbox_stopped);
                 serverStatusTv.SetTextColor(LauncherTheme.SubText);
                 var ips = LocalServerConfig.GetLocalIpv4Addresses();
                 lanInfoTv.Text = ips.Count > 0
-                    ? $"Device LAN IP: {string.Join(", ", ips)}"
-                    : "Tap Start & Play to launch game, or Start Server to host.";
+                    ? FormatText(Resource.String.launcher_sandbox_lan_ips, string.Join(", ", ips))
+                    : GetString(Resource.String.launcher_sandbox_start_tip);
             }
 
             handler.PostDelayed(refresh!, 500);
@@ -3237,9 +3045,10 @@ public sealed class LauncherActivity : Activity
         foreach (var (id, label) in LocalServerConfig.BundledMaps)
         {
             var isCurrent = string.Equals(id, currentMapId, StringComparison.OrdinalIgnoreCase);
+            var displayLabel = id.Length == 0 ? GetString(Resource.String.launcher_default_map) : label;
             var btn = LauncherUiHelper.CreateButton(
                 this,
-                isCurrent ? $"✓ {label}" : label,
+                isCurrent ? $"✓ {displayLabel}" : displayLabel,
                 isCurrent ? LauncherTheme.ControlHigh : LauncherTheme.CardBackground,
                 Color.White,
                 LauncherTheme.Separator,
@@ -3262,9 +3071,9 @@ public sealed class LauncherActivity : Activity
 
         pickerDialog = LauncherUiHelper.CreateThemedModal(
             this,
-            "Select Sandbox Map",
+            GetString(Resource.String.launcher_sender_map_title),
             list,
-            [new LauncherUiHelper.ModalAction("Cancel", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss())],
+            [new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_cancel), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss())],
             cancelable: true,
             widthFraction: 0.72f,
             maxWidthDp: 520,
@@ -3285,7 +3094,7 @@ public sealed class LauncherActivity : Activity
 
         var importDir = LocalServerConfig.GetCustomServerImportDir(filesDir);
         if (_sandboxFolderStatusText != null)
-            _sandboxFolderStatusText.Text = "Importing folder into app storage...";
+            _sandboxFolderStatusText.Text = GetString(Resource.String.launcher_sandbox_importing);
 
         Task.Run(() =>
         {
@@ -3300,8 +3109,8 @@ public sealed class LauncherActivity : Activity
                     cfg.CustomServerDir = importDir;
                     cfg.Save(this);
                     if (_sandboxFolderStatusText != null)
-                        _sandboxFolderStatusText.Text = $"Imported {count} files to {importDir}";
-                    Toast.MakeText(this, $"Imported {count} files", ToastLength.Short)?.Show();
+                        _sandboxFolderStatusText.Text = FormatText(Resource.String.launcher_sandbox_import_path, count, importDir);
+                    Toast.MakeText(this, FormatText(Resource.String.launcher_sandbox_import_count, count), ToastLength.Short)?.Show();
                 });
             }
             catch (Exception ex)
@@ -3309,8 +3118,8 @@ public sealed class LauncherActivity : Activity
                 RunOnUiThread(() =>
                 {
                     if (_sandboxFolderStatusText != null)
-                        _sandboxFolderStatusText.Text = $"Import failed: {ex.Message}";
-                    Toast.MakeText(this, $"Import failed: {ex.Message}", ToastLength.Long)?.Show();
+                        _sandboxFolderStatusText.Text = FormatText(Resource.String.launcher_sandbox_import_failed, ex.Message);
+                    Toast.MakeText(this, FormatText(Resource.String.launcher_sandbox_import_failed, ex.Message), ToastLength.Long)?.Show();
                 });
             }
         });
@@ -3321,14 +3130,14 @@ public sealed class LauncherActivity : Activity
         var filesDir = FilesDir?.AbsolutePath ?? "/data/data/io.spacestation14.android/files";
         _overlayBox.Visibility = ViewStates.Visible;
         _overlayProgress.Indeterminate = true;
-        _overlayText.Text = "Starting local server (ACZ)...";
+        _overlayText.Text = GetString(Resource.String.launcher_sandbox_starting_acz);
 
         var conn = EnsureLauncherServerBound();
         var ready = await Task.Run(() => conn.WaitForServer());
         if (!ready)
         {
             _overlayBox.Visibility = ViewStates.Gone;
-            Toast.MakeText(this, "Local server failed to start.", ToastLength.Long)?.Show();
+            Toast.MakeText(this, GetString(Resource.String.launcher_sandbox_start_failed), ToastLength.Long)?.Show();
             return;
         }
 
@@ -3391,7 +3200,7 @@ public sealed class LauncherActivity : Activity
         catch {}
     }
 
-    public const string CurrentAppVersion = "v1.5.0";
+    public const string CurrentAppVersion = "v1.5.1";
 
 
     public string GetCurrentAppVersion()
@@ -3417,22 +3226,20 @@ public sealed class LauncherActivity : Activity
 
         var msgText = LauncherUiHelper.CreateBodyText(
             this,
-            "This Space Station 14 Android port is an UNOFFICIAL, community-driven client modification.\n\n" +
-            "• It is NOT developed, provided, or supported by Wizard's Den or Space Wizards Federation.\n\n" +
-            "• Play at your own risk: Stability, controls, and performance vary depending on your device.\n\n" +
-            "• DO NOT report mobile-specific issues (crashes, low FPS, touch UI bugs) via in-game 'ahelp' or to official Wizard's Den staff/mentors.\n\n" +
-            "• If you encounter bugs or performance problems, report them directly to the GitHub Issues section.",
+            GetString(Resource.String.launcher_disclaimer_text),
             12f,
             LauncherTheme.Foreground);
         view.AddView(msgText);
 
         LauncherUiHelper.CreateThemedModal(
             this,
-            "Unofficial Mobile Client",
+            GetString(Resource.String.launcher_disclaimer_title),
             view,
             [
-                new LauncherUiHelper.ModalAction("GitHub Issues", LauncherTheme.ControlMid, LauncherTheme.Foreground, _ => OpenUrl("https://github.com/SolomonNumb1/space-station-14-mobile/issues"), 1f),
-                new LauncherUiHelper.ModalAction("I Understand & Agree", LauncherTheme.ControlHigh, Color.White, d =>
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_language), LauncherTheme.ControlMid,
+                    LauncherTheme.Foreground, _ => ShowLauncherLanguageDialog()),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_github_issues), LauncherTheme.ControlMid, LauncherTheme.Foreground, _ => OpenUrl("https://github.com/SolomonNumb1/space-station-14-mobile/issues"), 1f),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_agree), LauncherTheme.ControlHigh, Color.White, d =>
                 {
                     _storage.Data.DisclaimerAccepted = true;
                     _storage.Save();
@@ -3459,7 +3266,7 @@ public sealed class LauncherActivity : Activity
             {
                 if (userInitiated)
                 {
-                    RunOnUiThread(() => Toast.MakeText(this, "Could not check for updates.", ToastLength.Short)?.Show());
+                    RunOnUiThread(() => Toast.MakeText(this, GetString(Resource.String.launcher_update_check_unavailable), ToastLength.Short)?.Show());
                 }
                 return;
             }
@@ -3471,14 +3278,14 @@ public sealed class LauncherActivity : Activity
             }
             else if (userInitiated)
             {
-                RunOnUiThread(() => Toast.MakeText(this, $"You are on the latest version ({currentVer})", ToastLength.Short)?.Show());
+                RunOnUiThread(() => Toast.MakeText(this, FormatText(Resource.String.launcher_update_latest, currentVer), ToastLength.Short)?.Show());
             }
         }
         catch (Exception ex)
         {
             if (userInitiated)
             {
-                RunOnUiThread(() => Toast.MakeText(this, $"Update check failed: {ex.Message}", ToastLength.Short)?.Show());
+                RunOnUiThread(() => Toast.MakeText(this, FormatText(Resource.String.launcher_update_check_failed, ex.Message), ToastLength.Short)?.Show());
             }
         }
     }
@@ -3513,13 +3320,13 @@ public sealed class LauncherActivity : Activity
         var view = new LinearLayout(this) { Orientation = Orientation.Vertical };
         view.SetPadding((int)(18 * density), (int)(14 * density), (int)(18 * density), (int)(14 * density));
 
-        var verText = LauncherUiHelper.CreateBodyText(this, $"Current: {currentVer}  →  New: {release.TagName}", 12f, LauncherTheme.SubText);
+        var verText = LauncherUiHelper.CreateBodyText(this, FormatText(Resource.String.launcher_update_versions, currentVer, release.TagName), 12f, LauncherTheme.SubText);
         verText.SetPadding(0, 0, 0, (int)(10 * density));
         view.AddView(verText);
 
         if (!string.IsNullOrWhiteSpace(release.Body))
         {
-            view.AddView(LauncherUiHelper.CreateSectionTitle(this, "Changelog", 0, 6));
+            view.AddView(LauncherUiHelper.CreateSectionTitle(this, GetString(Resource.String.launcher_update_changelog), 0, 6));
             var notesText = LauncherUiHelper.CreateBodyText(this, release.Body.Trim(), 11.5f, LauncherTheme.Foreground);
             notesText.Background = LauncherTheme.CreateBox(LauncherTheme.InputBackground, 4, LauncherTheme.Separator);
             notesText.SetPadding((int)(10 * density), (int)(8 * density), (int)(10 * density), (int)(8 * density));
@@ -3534,8 +3341,8 @@ public sealed class LauncherActivity : Activity
             $"New Update Available: {release.TagName}",
             view,
             [
-                new LauncherUiHelper.ModalAction("Later", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 1f),
-                new LauncherUiHelper.ModalAction("Download APK", LauncherTheme.NanoGold, Color.ParseColor("#111827"), d =>
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_later), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 1f),
+                new LauncherUiHelper.ModalAction(GetString(Resource.String.launcher_download_apk), LauncherTheme.NanoGold, Color.ParseColor("#111827"), d =>
                 {
                     d.Dismiss();
                     OpenUrl(downloadUrl);

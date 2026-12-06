@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Content.Android.Launcher.Models;
+using Content.Android.Launcher.Utility;
 
 namespace Content.Android.Launcher.Storage;
 
@@ -22,6 +23,12 @@ public sealed class LauncherData
     [JsonPropertyName("favorites")]
     public HashSet<string> Favorites { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    [JsonPropertyName("favoriteNames")]
+    public Dictionary<string, string> FavoriteNames { get; set; } = new();
+
+    [JsonPropertyName("serverFilters")]
+    public ServerFilters ServerFilters { get; set; } = new();
+
     [JsonPropertyName("lastServer")]
     public string? LastServer { get; set; }
 
@@ -29,10 +36,7 @@ public sealed class LauncherData
     public const string DefaultIssuesNewUrl = "https://github.com/SolomonNumb1/space-station-14-mobile/issues/new";
 
     [JsonPropertyName("hubUrls")]
-    public List<string> HubUrls { get; set; } = new()
-    {
-        "https://hub.spacestation14.com/"
-    };
+    public List<string> HubUrls { get; set; } = [Utility.HubUrls.Default];
 
     [JsonPropertyName("engineReleaseBaseUrl")]
     public string EngineReleaseBaseUrl { get; set; } = DefaultEngineReleaseBaseUrl;
@@ -95,7 +99,8 @@ public sealed class LauncherStorage
                     var data = JsonSerializer.Deserialize<LauncherData>(text, JsonOptions);
                     if (data != null)
                     {
-                        data.HubUrls = new List<string> { "https://hub.spacestation14.com/" };
+                        data.HubUrls = HubUrls.WithDefault(data.HubUrls);
+                        data.ServerFilters ??= new ServerFilters();
                         if (string.IsNullOrWhiteSpace(data.EngineReleaseBaseUrl))
                             data.EngineReleaseBaseUrl = LauncherData.DefaultEngineReleaseBaseUrl;
                         Data = data;
@@ -211,7 +216,7 @@ public sealed class LauncherStorage
     {
         lock (_lock)
         {
-            return Data.Favorites.Contains(address);
+            return FindFavorite(address) != null;
         }
     }
 
@@ -219,13 +224,74 @@ public sealed class LauncherStorage
     {
         lock (_lock)
         {
-            if (!Data.Favorites.Add(address))
+            var existing = FindFavorite(address);
+            if (existing == null)
+                Data.Favorites.Add(address);
+            else
             {
-                Data.Favorites.Remove(address);
+                var key = GetFavoriteKey(existing);
+                Data.Favorites.RemoveWhere(value => GetFavoriteKey(value) == key);
+                Data.FavoriteNames.Remove(key);
             }
             Save();
         }
     }
+
+    public (string Address, string? Name)[] GetFavorites()
+    {
+        lock (_lock)
+        {
+            return Data.Favorites
+                .DistinctBy(GetFavoriteKey)
+                .Select(address => (address, Data.FavoriteNames.GetValueOrDefault(GetFavoriteKey(address))))
+                .ToArray();
+        }
+    }
+
+    public bool CanSaveFavorite(string address, string? originalAddress)
+    {
+        lock (_lock)
+        {
+            if (!UriHelper.TryParseSs14Uri(address, out _))
+                return false;
+
+            var existing = FindFavorite(address);
+            return existing == null || (originalAddress != null && GetFavoriteKey(existing) == GetFavoriteKey(originalAddress));
+        }
+    }
+
+    public bool SaveFavorite(string address, string? name, string? originalAddress)
+    {
+        lock (_lock)
+        {
+            if (!CanSaveFavorite(address, originalAddress))
+                return false;
+
+            if (originalAddress != null)
+            {
+                var oldKey = GetFavoriteKey(originalAddress);
+                Data.Favorites.RemoveWhere(value => GetFavoriteKey(value) == oldKey);
+                Data.FavoriteNames.Remove(oldKey);
+            }
+
+            Data.Favorites.Add(UriHelper.ParseSs14Uri(address).AbsoluteUri);
+            if (!string.IsNullOrWhiteSpace(name))
+                Data.FavoriteNames[GetFavoriteKey(address)] = name.Trim();
+            Save();
+            return true;
+        }
+    }
+
+    private string? FindFavorite(string address)
+    {
+        var key = GetFavoriteKey(address);
+        return Data.Favorites.FirstOrDefault(value => GetFavoriteKey(value) == key);
+    }
+
+    private static string GetFavoriteKey(string address) =>
+        UriHelper.TryParseSs14Uri(address, out var uri)
+            ? UriHelper.GetServerApiAddress(uri).AbsoluteUri
+            : address.Trim().ToLowerInvariant();
 
     public void SetLastServer(string address)
     {

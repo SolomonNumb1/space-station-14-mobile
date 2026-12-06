@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Content.Android.Launcher.Storage;
+using Content.Android.Launcher.Utility;
 
 namespace Content.Android.Launcher.Api;
 
@@ -42,13 +43,12 @@ public sealed class EngineDownloader
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.5.0");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.5.1");
     }
 
     public static string GetEngineCacheDir(string? filesDir)
     {
-        var baseDir = string.IsNullOrEmpty(filesDir) ? "/data/data/io.spacestation14.android/files" : filesDir;
-        var dir = Path.Combine(baseDir, "engine_cache");
+        var dir = DownloadCacheStorage.EngineDirectory(global::Android.App.Application.Context, filesDir);
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -161,7 +161,11 @@ public sealed class EngineDownloader
         {
             await using var stream = File.OpenRead(path);
             var actualSha = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancel).ConfigureAwait(false));
-            return string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase);
+            if (!string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            DownloadCacheStorage.SaveEngineChecksum(global::Android.App.Application.Context, path, actualSha, filesDir);
+            return true;
         }
         catch
         {
@@ -303,15 +307,17 @@ public sealed class EngineDownloader
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(expectedSha256))
+            string actualSha;
+            await using (var checkStream = File.OpenRead(tempZip))
             {
-                await using var checkStream = File.OpenRead(tempZip);
-                var actualSha = Convert.ToHexString(await SHA256.HashDataAsync(checkStream, cancel).ConfigureAwait(false));
-                if (!string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                actualSha = Convert.ToHexString(await SHA256.HashDataAsync(checkStream, cancel).ConfigureAwait(false));
+                if (!string.IsNullOrWhiteSpace(expectedSha256) &&
+                    !string.Equals(actualSha, expectedSha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"Engine checksum mismatch for {packageId}: expected {expectedSha256}, got {actualSha}");
             }
 
             File.Move(tempZip, targetZip, overwrite: true);
+            DownloadCacheStorage.SaveEngineChecksum(global::Android.App.Application.Context, targetZip, actualSha, filesDir);
             global::Android.Util.Log.Info("SS14Launcher", $"Downloaded engine '{packageId}' to {targetZip}");
         }
         catch

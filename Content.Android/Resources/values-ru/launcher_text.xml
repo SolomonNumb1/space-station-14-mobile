@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_loading_servers">Загрузка серверов…</string>
+    <string name="launcher_connecting">Подключение…</string>
+    <string name="launcher_querying_servers">Запрашиваем список серверов Space Station 14…</string>
+    <string name="launcher_hub_cached_refresh">\u0020(из кэша, обновляем…)</string>
+    <string name="launcher_hub_cached_manual">\u0020(хаб недоступен, показан кэш, нажмите ↻)</string>
+    <string name="launcher_hub_unavailable">Хаб недоступен. Нажмите ↻ или используйте прямое подключение.</string>
+    <string name="launcher_loading_server_details">Загрузка сведений о сервере…</string>
+    <string name="launcher_lobby">Лобби</string>
+    <string name="launcher_round_ending">Раунд заканчивается</string>
+    <string name="launcher_in_round">Раунд идёт</string>
+    <string name="launcher_online">В сети</string>
+    <string name="launcher_post_round">Раунд завершён</string>
+    <string name="launcher_direct_address">Адрес сервера (ss14:// или хост:порт):</string>
+    <string name="launcher_guest_switched">Включён гостевой режим</string>
+    <string name="launcher_logged_out">Вы вышли из аккаунта</string>
+    <string name="launcher_account_login">Вход в аккаунт SS14</string>
+    <string name="launcher_account_username">Имя пользователя или почта</string>
+    <string name="launcher_account_password">Пароль</string>
+    <string name="launcher_account_2fa">Код двухфакторной аутентификации</string>
+    <string name="launcher_account_2fa_hint">Введите шестизначный код из приложения-аутентификатора и нажмите «Войти».</string>
+    <string name="launcher_account_error">Ошибка входа.</string>
+    <string name="launcher_guest_alternative">Или войдите как гость</string>
+    <string name="launcher_guest_name_input">Имя гостя</string>
+    <string name="launcher_guest_saved">Имя гостя сохранено</string>
+    <string name="launcher_account_title">Аккаунт Space Station 14</string>
+    <string name="launcher_selected_control">Выбранный элемент</string>
+    <string name="launcher_layout_tip">Перетаскивайте джойстик и кнопки. Пунктиром отмечены области игрового интерфейса и чата.</string>
+    <string name="launcher_touch_tuning">Настройка сенсорного управления</string>
+    <string name="launcher_touch_controls">Сенсорное управление на экране</string>
+    <string name="launcher_floating_stick">Плавающий джойстик</string>
+    <string name="launcher_controls_scale">Размер кнопок</string>
+    <string name="launcher_controls_scale_hint">Общий размер экранных кнопок действий</string>
+    <string name="launcher_controls_opacity">Прозрачность управления</string>
+    <string name="launcher_controls_opacity_hint">Прозрачность джойстика и экранных кнопок</string>
+    <string name="launcher_stick_scale">Размер джойстика</string>
+    <string name="launcher_stick_scale_hint">Масштаб радиуса виртуального джойстика</string>
+    <string name="launcher_display_performance">Экран и производительность</string>
+    <string name="launcher_game_ui_scale">Масштаб игрового интерфейса</string>
+    <string name="launcher_game_ui_scale_hint">Размер чата, инвентаря, окон и меню</string>
+    <string name="launcher_render_resolution">Разрешение рендеринга</string>
+    <string name="launcher_lighting_graphics">Освещение и графика</string>
+    <string name="launcher_storage_cache">Хранилище и кэш</string>
+    <string name="launcher_no_active_button">Кнопка не выбрана</string>
+    <string name="launcher_controls_reset_toast">Восстановлена стандартная раскладка</string>
+    <string name="launcher_editor_label">Название кнопки</string>
+    <string name="launcher_editor_label_hint">Название (например, USE, TAB, E)</string>
+    <string name="launcher_editor_key">Клавиша или действие</string>
+    <string name="launcher_editor_key_hint">Клавиша (например, E, Space, MouseLeft)</string>
+    <string name="launcher_editor_presets">Готовые действия</string>
+    <string name="launcher_editor_size">Размер кнопки</string>
+    <string name="launcher_editor_size_hint">Диаметр в логических пикселях интерфейса</string>
+    <string name="launcher_editor_add">Добавить экранную кнопку</string>
+    <string name="launcher_resolving_build">Получаем сведения о сборке сервера…</string>
+    <string name="launcher_server_preparing">Сервер готовит файлы. Повторяем запрос…</string>
+    <string name="launcher_server_unreachable">Сервер недоступен. Убедитесь, что он запущен, и попробуйте ещё раз.</string>
+    <string name="launcher_server_build_missing">Сервер не предоставил сведения о сборке или игровых файлах.</string>
+    <string name="launcher_launching_game">Запуск игры…</string>
+    <string name="launcher_downloading_content">Загрузка игровых файлов…</string>
+    <string name="launcher_downloading_server_content">Загрузка файлов сервера. Прогресс виден в уведомлении.</string>
+    <string name="launcher_engine_download_failed">Ошибка загрузки движка</string>
+    <string name="launcher_engine_not_found">Движок не найден</string>
+    <string name="launcher_cannot_open_issue">Не удалось открыть задачу GitHub в браузере.</string>
+    <string name="launcher_crash_dialog_title">Предыдущий сеанс завершился с ошибкой</string>
+    <string name="launcher_crash_empty">(пусто)</string>
+    <string name="launcher_crash_cleared">(очищено)</string>
+    <string name="launcher_crash_copied">Отчёт об ошибке скопирован</string>
+    <string name="launcher_crash_reports_cleared">Отчёты об ошибках удалены</string>
+    <string name="launcher_sandbox_status_checking">Проверяем состояние сервера…</string>
+    <string name="launcher_sandbox_map">Карта</string>
+    <string name="launcher_sandbox_network">Сеть (LAN / порт)</string>
+    <string name="launcher_sandbox_port">Порт (32124)</string>
+    <string name="launcher_sandbox_custom_folder">Папка сервера (необязательно)</string>
+    <string name="launcher_sandbox_using_builtin">Используется встроенный сервер RobustToolbox 298.0.0.</string>
+    <string name="launcher_sandbox_folder_hint">Подойдёт папка с Resources/, resources.zip, server.toml или Content.Server.dll.</string>
+    <string name="launcher_sandbox_local_server">Песочница и локальный сервер</string>
+    <string name="launcher_sandbox_stopped">Сервер остановлен</string>
+    <string name="launcher_sandbox_start_tip">Нажмите «Запустить и играть», чтобы войти в игру, или «Запуск / остановка», чтобы запустить сервер.</string>
+    <string name="launcher_sandbox_importing">Копируем папку в хранилище приложения…</string>
+    <string name="launcher_sandbox_starting_acz">Запуск локального сервера (ACZ)…</string>
+    <string name="launcher_sandbox_start_failed">Не удалось запустить локальный сервер.</string>
+    <string name="launcher_disclaimer_title">Неофициальный мобильный клиент</string>
+    <string name="launcher_update_check_unavailable">Не удалось проверить обновления.</string>
+    <string name="launcher_update_changelog">Список изменений</string>
+    <string name="launcher_hub_cached_retry" formatted="false">\u0020(из кэша, попытка №{0}…)</string>
+    <string name="launcher_hub_cached_retry_delay" formatted="false">\u0020(хаб недоступен, обновим через {0} сек.)</string>
+    <string name="launcher_hub_retry_delay" formatted="false">Хаб недоступен. Повторим через {0} сек.</string>
+    <string name="launcher_hub_query_failed" formatted="false">Не удалось загрузить список серверов: {0}</string>
+    <string name="launcher_server_counts" formatted="false">Серверов в сети: {0}, игроков: {1}{2}</string>
+    <string name="launcher_round_minutes" formatted="false">{0} мин</string>
+    <string name="launcher_round_hours" formatted="false">{0} ч {1:D2} мин</string>
+    <string name="launcher_account_active" formatted="false">Аккаунт: {0}\nID пользователя: {1}</string>
+    <string name="launcher_account_logged_in" formatted="false">Вы вошли как {0}</string>
+    <string name="launcher_error_details" formatted="false">Ошибка: {0}</string>
+    <string name="launcher_stick_selected" formatted="false">Джойстик • X:{0:F0} Y:{1:F0}</string>
+    <string name="launcher_editor_edit" formatted="false">Изменить кнопку: {0}</string>
+    <string name="launcher_editor_added" formatted="false">Кнопка «{0}» добавлена</string>
+    <string name="launcher_editor_saved" formatted="false">Кнопка «{0}» сохранена</string>
+    <string name="launcher_connect_failed" formatted="false">Ошибка подключения: {0}</string>
+    <string name="launcher_download_failed" formatted="false">Ошибка загрузки: {0}</string>
+    <string name="launcher_share_failed" formatted="false">Не удалось поделиться: {0}</string>
+    <string name="launcher_copy_failed" formatted="false">Не удалось скопировать: {0}</string>
+    <string name="launcher_folder_picker_failed" formatted="false">Не удалось открыть выбор папки: {0}</string>
+    <string name="launcher_sandbox_active_folder" formatted="false">Выбранная папка: {0}</string>
+    <string name="launcher_sandbox_starting" formatted="false">Запуск сервера на порту {0}…</string>
+    <string name="launcher_sandbox_import_failed" formatted="false">Ошибка импорта: {0}</string>
+    <string name="launcher_update_latest" formatted="false">Установлена последняя версия ({0})</string>
+    <string name="launcher_update_check_failed" formatted="false">Ошибка проверки обновлений: {0}</string>
+    <string name="launcher_update_versions" formatted="false">Текущая: {0} → Новая: {1}</string>
+    <string name="launcher_disclaimer_text">Этот Android-порт Space Station 14 — неофициальная версия клиента от сообщества.\n\n• Wizard’s Den и Space Wizards Federation не разрабатывают и не поддерживают этот порт.\n\n• Стабильность, управление и производительность зависят от устройства.\n\n• Пожалуйста, не сообщайте об ошибках мобильной версии через игровой ahelp или команде Wizard’s Den.\n\n• Об ошибках, сбоях и низкой производительности сообщайте в GitHub Issues.</string>
+    <string name="launcher_layout_top_menu">ВЕРХНЕЕ МЕНЮ</string>
+    <string name="launcher_layout_chat">ЧАТ</string>
+    <string name="launcher_layout_hud">ИНТЕРФЕЙС</string>
+    <string name="launcher_layout_hotbar">ПАНЕЛЬ ДЕЙСТВИЙ</string>
+    <string name="launcher_server_map" formatted="false">Карта: {0}</string>
+    <string name="launcher_server_mode" formatted="false">Режим: {0}</string>
+    <string name="launcher_sandbox_import_path" formatted="false">Скопировано файлов в {1}: {0}</string>
+    <string name="launcher_sandbox_import_count" formatted="false">Скопировано файлов: {0}</string>
+    <string name="launcher_sandbox_listening" formatted="false">Прослушиваем 0.0.0.0:{0} (проверьте Wi-Fi)</string>
+    <string name="launcher_sandbox_loopback" formatted="false">Только на этом устройстве: 127.0.0.1:{0}</string>
+    <string name="launcher_sandbox_lan_ips" formatted="false">IP устройства в локальной сети: {0}</string>
+    <string name="launcher_sandbox_connect_lan" formatted="false">Подключение из локальной сети: {0}</string>
+    <string name="launcher_sandbox_running" formatted="false">Сервер запущен ({0} • :{1})</string>
+    <string name="launcher_engine_download_hint" formatted="false">Не удалось загрузить движок {0}.\nПовторите загрузку, запустите встроенный движок ({1}) или отмените подключение.</string>
+    <string name="launcher_engine_missing_hint" formatted="false">Движок {0} пока недоступен.\nПопробуйте встроенный движок ({1}) или сообщите об отсутствующей версии.</string>
+    <string name="launcher_server_lan">локальная сеть</string>
+    <string name="launcher_server_local">на устройстве</string>
+    <string name="launcher_crash_intro">Предыдущий сеанс завершился с ошибкой. Отчёт можно посмотреть и отправить разработчикам.</string>
+    <string name="launcher_sender_map_title">Выбрать карту песочницы</string>
+    <string name="launcher_console_input">Команда сервера (например, listplayers, lsmap, restartround)</string>
+    <string name="launcher_console_title">Консоль локального сервера</string>
+    <string name="launcher_console_not_connected">Подключение к серверу ещё не установлено.</string>
+</resources>

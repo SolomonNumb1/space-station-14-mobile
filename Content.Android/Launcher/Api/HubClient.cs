@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -32,7 +33,7 @@ public sealed class HubClient
         {
             Timeout = TimeSpan.FromSeconds(25)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.5.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SS14.Android/1.5.1");
         return client;
     }
 
@@ -50,59 +51,71 @@ public sealed class HubClient
 
     public async Task<HubFetchResult> FetchAllServersWithStatusAsync(IEnumerable<string> hubUrls, CancellationToken ct = default)
     {
-        var result = new Dictionary<string, ServerListEntry>(StringComparer.OrdinalIgnoreCase);
-        var anySucceeded = false;
-        string? lastError = null;
-
-        foreach (var rawHub in hubUrls)
+        var hubs = hubUrls.Select(url => HubUrls.TryNormalize(url, out var hub) ? hub : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal);
+        var responses = await Task.WhenAll(hubs.Select(hub => FetchHubAsync(hub, ct))).ConfigureAwait(false);
+        var servers = new Dictionary<string, ServerListEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var response in responses)
         {
-            if (string.IsNullOrWhiteSpace(rawHub)) continue;
-
-            var hubUrl = rawHub.Trim();
-            if (!hubUrl.EndsWith('/')) hubUrl += "/";
-
-            var endpoint = hubUrl + "api/servers";
-            for (var attempt = 1; attempt <= 2; attempt++)
+            foreach (var entry in response.Servers)
             {
-                if (attempt > 1)
-                {
-                    try { await Task.Delay(900, ct).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { break; }
-                }
-
-                try
-                {
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    cts.CancelAfter(TimeSpan.FromSeconds(18));
-
-                    var entries = await Http.GetFromJsonAsync<ServerListEntry[]>(endpoint, JsonOptions, cts.Token).ConfigureAwait(false);
-                    anySucceeded = true;
-                    if (entries != null)
-                    {
-                        foreach (var entry in entries)
-                        {
-                            if (string.IsNullOrWhiteSpace(entry.Address)) continue;
-                            if (!result.ContainsKey(entry.Address))
-                            {
-                                result[entry.Address] = entry;
-                            }
-                        }
-                    }
-                    break;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    lastError = ex.Message;
-                    global::Android.Util.Log.Warn("SS14Launcher", $"Failed to fetch servers from {hubUrl} (attempt {attempt}/2): {ex.Message}");
-                }
+                if (!string.IsNullOrWhiteSpace(entry.Address))
+                    servers.TryAdd(entry.Address, entry);
             }
         }
 
-        return new HubFetchResult(new List<ServerListEntry>(result.Values), anySucceeded, lastError);
+        return new HubFetchResult(new List<ServerListEntry>(servers.Values),
+            responses.Any(response => response.AnyHubSucceeded), responses.LastOrDefault(response => response.ErrorMessage != null)?.ErrorMessage);
+    }
+
+    private static async Task<HubFetchResult> FetchHubAsync(string hub, CancellationToken ct)
+    {
+        string? error = null;
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            if (attempt > 1)
+                await Task.Delay(900, ct).ConfigureAwait(false);
+
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(18));
+                var entries = await Http.GetFromJsonAsync<ServerListEntry[]>(hub + "api/servers", JsonOptions, timeout.Token)
+                    .ConfigureAwait(false);
+                var servers = entries?.Select(entry => entry with { HubAddress = hub }).ToList() ?? [];
+                return new HubFetchResult(servers, true, null);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                global::Android.Util.Log.Warn("SS14Launcher", $"Failed to fetch servers from {hub} (attempt {attempt}/2): {ex.Message}");
+            }
+        }
+
+        return new HubFetchResult([], false, error);
+    }
+
+    public async Task<ServerStatus?> FetchServerStatusAsync(string address, CancellationToken ct)
+    {
+        if (!UriHelper.TryParseSs14Uri(address, out var uri))
+            return null;
+
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        requestTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            return await Http.GetFromJsonAsync<ServerStatus>(UriHelper.GetServerStatusAddress(uri), JsonOptions, requestTimeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException or IOException)
+        {
+            return null;
+        }
     }
 
     public async Task<ServerInfo?> FetchServerInfoAsync(string address, string? fallbackHubUrl = null, CancellationToken ct = default)
@@ -146,7 +159,7 @@ public sealed class HubClient
             }
         }
 
-        var hub = fallbackHubUrl ?? "https://hub.spacestation14.com/";
+        var hub = fallbackHubUrl ?? HubUrls.Default;
         if (!hub.EndsWith('/')) hub += "/";
 
         var normalized = address.Trim();

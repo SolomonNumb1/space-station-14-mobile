@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using Android.App;
 using Android.OS;
 using Android.Views;
+using Content.Android.Launcher.Utility;
 using SDLActivity = ppysdl::Org.Libsdl.App.SDLActivity;
 
 [assembly: UsesPermission(Android.Manifest.Permission.Internet)]
@@ -521,9 +522,10 @@ namespace Content.Android
 
         private static string? FindCachedEngineZip(string? filesDir, string packageId)
         {
-            var baseDir = string.IsNullOrEmpty(filesDir) ? "/data/data/io.spacestation14.android/files" : filesDir;
-            var path = Path.Combine(baseDir, "engine_cache", $"Robust.Android.{packageId}.zip");
-            return File.Exists(path) && new FileInfo(path).Length > 0 ? path : null;
+            var context = global::Android.App.Application.Context;
+            var path = Path.Combine(DownloadCacheStorage.EngineDirectory(context, filesDir), $"Robust.Android.{packageId}.zip");
+            return File.Exists(path) && new FileInfo(path).Length > 0 &&
+                DownloadCacheStorage.HasEngineChecksum(context, path, filesDir) ? path : null;
         }
 
         public static bool IsEnginePackageId(string value)
@@ -613,12 +615,18 @@ namespace Content.Android
                 return null;
             }
 
-            if (string.IsNullOrEmpty(filesDir))
-                filesDir = "/data/data/io.spacestation14.android/files";
+            var context = global::Android.App.Application.Context;
+            filesDir = DownloadCacheStorage.InternalRoot(context, filesDir);
 
             using var stream = OpenEngineArchive(filesDir, cluster);
             var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
-            var clusterDir = Path.Combine(filesDir, "engines", cluster);
+#if ENGINE_SMOKE_TEST
+            if (cluster != "smoke")
+#endif
+            if (!DownloadCacheStorage.MatchesEngineChecksum(context, stream.Name, hash, filesDir))
+                throw new InvalidDataException($"Cached engine archive '{cluster}' failed its checksum verification.");
+
+            var clusterDir = Path.Combine(filesDir, DownloadCacheStorage.ExtractedEnginesFolder, cluster);
             var engineDir = Path.Combine(clusterDir, hash);
             if (Directory.Exists(engineDir))
                 return engineDir;
@@ -649,7 +657,7 @@ namespace Content.Android
             }
         }
 
-        private static Stream OpenEngineArchive(string filesDir, string cluster)
+        private static FileStream OpenEngineArchive(string filesDir, string cluster)
         {
 #if ENGINE_SMOKE_TEST
             if (cluster == "smoke")

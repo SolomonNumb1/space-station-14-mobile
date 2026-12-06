@@ -247,6 +247,7 @@ public static class LauncherUiHelper
         if (cancelable)
         {
             var closeX = CreateButton(activity, "✕", LauncherTheme.ControlMid, LauncherTheme.Foreground, null, 11f, true, 26, 3f);
+            closeX.ContentDescription = activity.GetString(Resource.String.launcher_close);
             closeX.SetPadding(LauncherTheme.Dp(9), 0, LauncherTheme.Dp(9), 0);
             closeX.Click += (_, _) =>
             {

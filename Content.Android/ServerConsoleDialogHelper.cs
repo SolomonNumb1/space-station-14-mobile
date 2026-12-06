@@ -81,7 +81,7 @@ internal static class ServerConsoleDialogHelper
 
         var cmdInput = LauncherUiHelper.CreateInput(
             activity,
-            "Server command (e.g. listplayers, lsmap, restartround)",
+            activity.GetString(Resource.String.launcher_console_input),
             null,
             global::Android.Text.InputTypes.ClassText,
             global::Android.Views.InputMethods.ImeAction.Send);
@@ -91,7 +91,7 @@ internal static class ServerConsoleDialogHelper
         };
         inputRow.AddView(cmdInput);
 
-        var sendBtn = LauncherUiHelper.CreateButton(activity, "Send", LauncherTheme.ControlHigh, Color.White, null, 11.5f, true, 36, 3f);
+        var sendBtn = LauncherUiHelper.CreateButton(activity, activity.GetString(Resource.String.launcher_console_send), LauncherTheme.ControlHigh, Color.White, null, 11.5f, true, 36, 3f);
         sendBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, dp(36));
         inputRow.AddView(sendBtn);
         root.AddView(inputRow);
@@ -99,16 +99,16 @@ internal static class ServerConsoleDialogHelper
         var actions = new List<LauncherUiHelper.ModalAction>();
         if (onStopServer != null)
         {
-            actions.Add(new LauncherUiHelper.ModalAction("Stop Server", LauncherTheme.ControlDanger, Color.White, _ =>
+            actions.Add(new LauncherUiHelper.ModalAction(activity.GetString(Resource.String.launcher_console_stop), LauncherTheme.ControlDanger, Color.White, _ =>
             {
                 onStopServer();
             }, 1f));
         }
-        actions.Add(new LauncherUiHelper.ModalAction("Close", LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 1f));
+        actions.Add(new LauncherUiHelper.ModalAction(activity.GetString(Resource.String.launcher_close), LauncherTheme.ControlMid, LauncherTheme.Foreground, d => d.Dismiss(), 1f));
 
         var dialog = LauncherUiHelper.CreateThemedModal(
             activity,
-            "Local Server Console",
+            activity.GetString(Resource.String.launcher_console_title),
             root,
             actions,
             cancelable: true,
@@ -154,7 +154,7 @@ internal static class ServerConsoleDialogHelper
 
             if (!sendCommand(trimmed))
             {
-                Toast.MakeText(activity, "Server is not connected yet.", ToastLength.Short)?.Show();
+                Toast.MakeText(activity, activity.GetString(Resource.String.launcher_console_not_connected), ToastLength.Short)?.Show();
                 return;
             }
 

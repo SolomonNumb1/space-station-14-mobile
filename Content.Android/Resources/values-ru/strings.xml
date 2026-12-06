@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_home">Главная</string>
+    <string name="launcher_servers">Серверы</string>
+    <string name="favorite_title">Избранные серверы</string>
+    <string name="favorite_refresh">Обновить избранные серверы</string>
+    <string name="favorite_add_title">Добавить избранный сервер</string>
+    <string name="favorite_edit_title">Изменить избранный сервер</string>
+    <string name="favorite_empty">Помечайте серверы избранными для быстрого доступа к ним отсюда</string>
+    <string name="favorite_go_to_servers">Перейти на вкладку серверов</string>
+    <string name="favorite_name">Название</string>
+    <string name="favorite_name_optional">Необязательно, можно использовать название сервера</string>
+    <string name="favorite_address">Адрес</string>
+    <string name="favorite_add">Добавить</string>
+    <string name="favorite_remove">Удалить из избранного</string>
+    <string name="favorite_duplicate">Этот сервер уже в избранном.</string>
+    <string name="favorite_invalid">Введите корректный адрес сервера.</string>
+</resources>
