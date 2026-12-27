@@ -3917,7 +3917,7 @@ new file mode 100644
 index 000000000..6f0a8369e
 --- /dev/null
 +++ b/Robust.Client/UserInterface/Mobile/MobileControlsOverlay.cs
-@@ -0,0 +1,1531 @@
+@@ -0,0 +1,1542 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Globalization;
@@ -5179,14 +5179,25 @@ index 000000000..6f0a8369e
 +        DumpMobileDebugInfo();
 +    }
 +
++    private static string FormatNormalizedCoord(float x, float y, Vector2 viewport)
++    {
++        if (viewport.X <= 1f || viewport.Y <= 1f)
++            return $"{x.ToString("F1", CultureInfo.InvariantCulture)},{y.ToString("F1", CultureInfo.InvariantCulture)}";
++
++        var nx = Math.Clamp(x / viewport.X, 0f, 1f);
++        var ny = Math.Clamp(y / viewport.Y, 0f, 1f);
++        return $"{nx.ToString("F4", CultureInfo.InvariantCulture)},{ny.ToString("F4", CultureInfo.InvariantCulture)}";
++    }
++
 +    private string SerializeCurrentLayout()
 +    {
 +        var parts = new List<string>();
++        var viewport = Size;
 +
 +        if (_thumbstick.CustomPosition.HasValue)
 +        {
 +            var p = _thumbstick.CustomPosition.Value;
-+            parts.Add($"stick:{p.X.ToString("F1", CultureInfo.InvariantCulture)},{p.Y.ToString("F1", CultureInfo.InvariantCulture)}");
++            parts.Add($"stick:{FormatNormalizedCoord(p.X, p.Y, viewport)}");
 +        }
 +
 +        foreach (var delId in _deletedButtonIds)
@@ -5208,12 +5219,12 @@ index 000000000..6f0a8369e
 +            if (btn.IsCustom)
 +            {
 +                var keyStr = btn.ActionKey?.ToString() ?? "None";
-+                parts.Add($"custom:{btn.Id}:{btn.Text}:{keyStr}:{posX.ToString("F1", CultureInfo.InvariantCulture)},{posY.ToString("F1", CultureInfo.InvariantCulture)}{sizeStr}");
++                parts.Add($"custom:{btn.Id}:{btn.Text}:{keyStr}:{FormatNormalizedCoord(posX, posY, viewport)}{sizeStr}");
 +            }
 +            else
 +            {
 +                var keyStr = btn.ActionKey?.ToString() ?? (btn.SpecialAction != PojavSpecialAction.None ? btn.SpecialAction.ToString() : "None");
-+                parts.Add($"btn:{btn.Id}:{btn.Text}:{keyStr}:{posX.ToString("F1", CultureInfo.InvariantCulture)},{posY.ToString("F1", CultureInfo.InvariantCulture)}{sizeStr}");
++                parts.Add($"btn:{btn.Id}:{btn.Text}:{keyStr}:{FormatNormalizedCoord(posX, posY, viewport)}{sizeStr}");
 +            }
 +        }
 +
