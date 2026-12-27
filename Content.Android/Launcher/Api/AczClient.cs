@@ -21,6 +21,8 @@ namespace Content.Android.Launcher.Api;
 public sealed class AczClient
 {
     private const int ContentHashLength = 32;
+    public const string DirectoryReadyMarker = ".ss14_ready";
+    private delegate void EntryWriter(string entryPath, ReadOnlySpan<byte> data);
     private sealed record ManifestEntry(int Index, string Path, byte[] Hash);
 
     private static bool _nativeInitialized;
@@ -267,80 +269,194 @@ public sealed class AczClient
         }
 
         var finalHash = expectedHashHex ?? ContentCacheManager.GetBuildCacheKey(build.Version) ?? Guid.NewGuid().ToString("N");
+        var targetDir = Path.Combine(cacheDir, finalHash);
+        var readyMarker = Path.Combine(targetDir, DirectoryReadyMarker);
+        if (Directory.Exists(targetDir) && File.Exists(readyMarker))
+        {
+            return targetDir;
+        }
+
         var targetZip = Path.Combine(cacheDir, $"{finalHash}.zip");
         if (File.Exists(targetZip) && new FileInfo(targetZip).Length > 0)
         {
             return targetZip;
         }
 
-        var partialZipName = $"{finalHash}.partial.zip";
-        var partialZip = Path.Combine(cacheDir, partialZipName);
-        var hasFreshPartial = IsFreshPartialFile(partialZip);
-        var tempZip = Path.Combine(cacheDir, $"{Guid.NewGuid():N}.tmp");
-        var copiedExistingPartial = false;
+        Directory.CreateDirectory(targetDir);
+        var prevDirs = new List<string>(2);
+        var prevArchives = new List<ZipArchive>(2);
         try
         {
-            using (var fileStream = new FileStream(tempZip, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1048576))
-            using (var zip = new ZipArchive(fileStream, ZipArchiveMode.Create))
+            if (!string.IsNullOrEmpty(previousZipName))
             {
-                var baseArchives = new List<ZipArchive>(2);
-                try
-                {
-                    if (hasFreshPartial)
-                    {
-                        var partialArc = OpenPreviousZip(cacheDir, partialZipName);
-                        if (partialArc != null) baseArchives.Add(partialArc);
-                    }
-                    if (!string.IsNullOrEmpty(previousZipName) && !string.Equals(previousZipName, partialZipName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var prevArc = OpenPreviousZip(cacheDir, previousZipName);
-                        if (prevArc != null) baseArchives.Add(prevArc);
-                    }
+                var prevCandidateDir = Path.Combine(cacheDir, Path.GetFileNameWithoutExtension(previousZipName));
+                if (Directory.Exists(prevCandidateDir) && !string.Equals(prevCandidateDir, targetDir, StringComparison.OrdinalIgnoreCase))
+                    prevDirs.Add(prevCandidateDir);
 
-                    var missing = baseArchives.Count == 0
-                        ? entries
-                        : ReuseCachedEntries(baseArchives, zip, entries, progress, cancel);
-                    copiedExistingPartial = true;
-
-                    if (missing.Count > 0)
-                        await DownloadEntriesAsync(downloadUrl, zip, missing, progress, cancel);
-                }
-                finally
-                {
-                    foreach (var arc in baseArchives)
-                    {
-                        try { arc.Dispose(); } catch { }
-                    }
-                }
+                var prevArc = OpenPreviousZip(cacheDir, previousZipName);
+                if (prevArc != null)
+                    prevArchives.Add(prevArc);
             }
 
-            File.Move(tempZip, targetZip, overwrite: true);
-            if (File.Exists(partialZip))
+            var missing = ReuseCachedEntriesToDir(prevDirs, prevArchives, targetDir, entries, progress, cancel);
+
+            if (missing.Count > 0)
             {
-                try { File.Delete(partialZip); } catch { }
+                await DownloadEntriesAsync(
+                    downloadUrl,
+                    (entryPath, data) => WriteFileEntry(targetDir, entryPath, data),
+                    missing,
+                    progress,
+                    cancel);
             }
-            return targetZip;
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException)
-        {
-            if (File.Exists(tempZip) && new FileInfo(tempZip).Length > 22 && (copiedExistingPartial || !hasFreshPartial))
-            {
-                try
-                {
-                    File.Move(tempZip, partialZip, overwrite: true);
-                    File.SetLastWriteTimeUtc(partialZip, DateTime.UtcNow);
-                }
-                catch { }
-            }
-            throw;
+
+            File.WriteAllText(readyMarker, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+            return targetDir;
         }
         finally
         {
-            if (File.Exists(tempZip))
+            foreach (var arc in prevArchives)
             {
-                try { File.Delete(tempZip); } catch (IOException) { }
+                try { arc.Dispose(); } catch { }
             }
         }
+    }
+
+    private static string ResolveSafeEntryPath(string rootDir, string entryPath)
+    {
+        var normalized = entryPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+        var fullRoot = Path.GetFullPath(rootDir);
+        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
+            fullRoot += Path.DirectorySeparatorChar;
+        var fullTarget = Path.GetFullPath(Path.Combine(fullRoot, normalized));
+        if (!fullTarget.StartsWith(fullRoot, StringComparison.Ordinal))
+            throw new InvalidDataException($"Unsafe manifest entry path: {entryPath}");
+        return fullTarget;
+    }
+
+    private static void WriteFileEntry(string targetDir, string entryPath, ReadOnlySpan<byte> data)
+    {
+        var fullPath = ResolveSafeEntryPath(targetDir, entryPath);
+        var parent = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(parent))
+            Directory.CreateDirectory(parent);
+        using var fs = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
+        fs.Write(data);
+    }
+
+    private static bool MatchesFileHash(string fullPath, byte[] expected, byte[] buffer, CancellationToken cancel)
+    {
+        if (!File.Exists(fullPath))
+            return false;
+
+        var state = new CryptoGenericHashBlake2B.State();
+        CryptoGenericHashBlake2B.Init(ref state, ReadOnlySpan<byte>.Empty, ContentHashLength);
+        try
+        {
+            using var fs = File.OpenRead(fullPath);
+            int read;
+            while ((read = fs.Read(buffer)) != 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                CryptoGenericHashBlake2B.Update(ref state, buffer.AsSpan(0, read));
+            }
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        Span<byte> actual = stackalloc byte[ContentHashLength];
+        CryptoGenericHashBlake2B.Final(ref state, actual);
+        return actual.SequenceEqual(expected);
+    }
+
+    private static List<ManifestEntry> ReuseCachedEntriesToDir(
+        List<string> previousDirs,
+        List<ZipArchive> previousArchives,
+        string targetDir,
+        List<ManifestEntry> entries,
+        Action<int, int, string>? progress,
+        CancellationToken cancel)
+    {
+        var validArchives = new List<ZipArchive>(previousArchives.Count);
+        foreach (var arc in previousArchives)
+        {
+            try
+            {
+                _ = arc.Entries.Count;
+                validArchives.Add(arc);
+            }
+            catch (InvalidDataException) { }
+        }
+
+        var missing = new List<ManifestEntry>();
+        var buffer = new byte[65536];
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var lastProgressTime = -150L;
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (elapsed.ElapsedMilliseconds - lastProgressTime >= 150)
+            {
+                lastProgressTime = elapsed.ElapsedMilliseconds;
+                progress?.Invoke(i, entries.Count, $"Checking cached files… ({i}/{entries.Count})");
+            }
+
+            var entry = entries[i];
+            var destPath = ResolveSafeEntryPath(targetDir, entry.Path);
+
+            // Already downloaded in targetDir (supports instant resume after cancel/drop).
+            if (MatchesFileHash(destPath, entry.Hash, buffer, cancel))
+                continue;
+
+            var reused = false;
+            foreach (var prevDir in previousDirs)
+            {
+                var candidatePath = ResolveSafeEntryPath(prevDir, entry.Path);
+                if (MatchesFileHash(candidatePath, entry.Hash, buffer, cancel))
+                {
+                    var parent = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrEmpty(parent))
+                        Directory.CreateDirectory(parent);
+                    File.Copy(candidatePath, destPath, overwrite: true);
+                    reused = true;
+                    break;
+                }
+            }
+
+            if (reused)
+                continue;
+
+            foreach (var arc in validArchives)
+            {
+                var candidate = arc.GetEntry(entry.Path);
+                if (candidate != null && MatchesHash(candidate, entry.Hash, buffer, cancel))
+                {
+                    var parent = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrEmpty(parent))
+                        Directory.CreateDirectory(parent);
+                    using var input = candidate.Open();
+                    using var output = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
+                    int read;
+                    while ((read = input.Read(buffer)) != 0)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        output.Write(buffer.AsSpan(0, read));
+                    }
+                    reused = true;
+                    break;
+                }
+            }
+
+            if (!reused)
+                missing.Add(entry);
+        }
+
+        progress?.Invoke(entries.Count, entries.Count, $"Reused {entries.Count - missing.Count} cached files");
+        global::Android.Util.Log.Info("SS14Launcher", $"Content dir update: reusing {entries.Count - missing.Count} files, downloading {missing.Count}");
+        return missing;
     }
 
     private static ZipArchive? OpenPreviousZip(string cacheDir, string? previousZipName)
@@ -452,7 +568,7 @@ public sealed class AczClient
 
     private async Task DownloadEntriesAsync(
         string downloadUrl,
-        ZipArchive zip,
+        EntryWriter writeEntry,
         List<ManifestEntry> entries,
         Action<int, int, string>? progress,
         CancellationToken cancel)
@@ -472,7 +588,7 @@ public sealed class AczClient
                 {
                     var writtenInBatch = await DownloadBatchAsync(
                         downloadUrl,
-                        zip,
+                        writeEntry,
                         entries,
                         completed,
                         batchStart + count - completed,
@@ -494,7 +610,7 @@ public sealed class AczClient
 
     private async Task<int> DownloadBatchAsync(
         string downloadUrl,
-        ZipArchive zip,
+        EntryWriter writeEntry,
         List<ManifestEntry> allEntries,
         int offset,
         int count,
@@ -597,12 +713,7 @@ public sealed class AczClient
                 if (!actualHash.AsSpan().SequenceEqual(entry.Hash))
                     throw new InvalidDataException($"Downloaded file hash does not match the manifest: {entry.Path}");
 
-                // Store server content using fast compression to reduce storage use.
-                var zipEntry = zip.CreateEntry(entry.Path, CompressionLevel.Fastest);
-                using (var entryStream = zipEntry.Open())
-                {
-                    entryStream.Write(entryData.Span);
-                }
+                writeEntry(entry.Path, entryData.Span);
 
                 written++;
                 overallDone = baseCompleted + written;

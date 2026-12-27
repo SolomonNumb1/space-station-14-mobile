@@ -502,6 +502,7 @@ namespace Content.Android
         }
 
         public static string? LaunchMountZip;
+        public static string? LaunchMountDir;
         public static string? LaunchConnectAddress;
         public static string? LaunchSs14Address;
         public static string? LaunchUsername;
@@ -780,6 +781,7 @@ namespace Content.Android
             try
             {
                 LaunchMountZip = Intent?.GetStringExtra("mount_zip") ?? LaunchMountZip;
+            LaunchMountDir = Intent?.GetStringExtra("mount_dir") ?? LaunchMountDir;
                 LaunchConnectAddress = Intent?.GetStringExtra("connect_addr") ?? LaunchConnectAddress;
                 LaunchSs14Address = Intent?.GetStringExtra("ss14_addr") ?? LaunchSs14Address;
                 LaunchUsername = Intent?.GetStringExtra("username") ?? LaunchUsername;
@@ -1487,6 +1489,7 @@ namespace Content.Android
                 }
 
                 var mountZip = offline ? null : LaunchMountZip;
+                var mountDir = offline ? null : LaunchMountDir;
                 var connectAddr = offline
                     ? $"127.0.0.1:{_sandboxConfig?.Port ?? OfflineSandboxService.Port}"
                     : LaunchConnectAddress;
@@ -1538,6 +1541,7 @@ namespace Content.Android
                 System.Environment.SetEnvironmentVariable("ROBUST_AUTH_SERVER", "https://auth.spacestation14.com/");
 
                 var hasZip = !string.IsNullOrEmpty(mountZip) && File.Exists(mountZip);
+                var hasMountDir = !string.IsNullOrEmpty(mountDir) && Directory.Exists(mountDir);
 
                 var graphicsProfile = Intent?.GetStringExtra("graphics_profile") ?? "fast";
                 var lightMode = Intent?.GetStringExtra("lighting_mode") ?? "auto";
@@ -1568,6 +1572,7 @@ namespace Content.Android
                     "--cvar", "audio.hrtf=false",
                     "--cvar", "audio.max_ambient_sources=16",
                     "--cvar", "audio.max_channels=24",
+                    "--cvar", "res.prototype_reload_watch=false",
                     "--cvar", "net.logging=false",
                     "--cvar", "mobile.touch_controls=true",
                     "--cvar", "hud.fps_counter_visible=true",
@@ -1613,7 +1618,12 @@ namespace Content.Android
                             args.Add(customResDir);
                         }
                     }
-                    if (hasZip)
+                    if (hasMountDir)
+                    {
+                        args.Add("--mount-dir");
+                        args.Add(mountDir!);
+                    }
+                    else if (hasZip)
                     {
                         args.Add("--mount-zip");
                         args.Add(mountZip!);
@@ -1654,12 +1664,12 @@ namespace Content.Android
                 var startMethod = gcType.GetMethod("Start", BindingFlags.Public | BindingFlags.Static);
                 if (startMethod == null) throw new Exception("Start method on GameController is null");
 
-                var contentStart = !hasZip;
+                var contentStart = !hasZip && !hasMountDir;
                 var optsType = robustClient.GetType("Robust.Client.GameControllerOptions");
                 var options = Activator.CreateInstance(optsType!);
                 optsType?.GetProperty("Sandboxing")?.SetValue(options, false);
                 optsType?.GetProperty("LoadContentResources")?.SetValue(options, contentStart);
-                global::Android.Util.Log.Info("SS14Launch", $"[Main] Starting GameController: contentStart={contentStart}, hasZip={hasZip}, mountZip={mountZip}, connectAddr={connectAddr}, user={username}");
+                global::Android.Util.Log.Info("SS14Launch", $"[Main] Starting GameController: contentStart={contentStart}, hasMountDir={hasMountDir}, mountDir={mountDir}, hasZip={hasZip}, mountZip={mountZip}, connectAddr={connectAddr}, user={username}");
 
                 startMethod.Invoke(null, new object?[] { args.ToArray(), options, contentStart, null });
             }
