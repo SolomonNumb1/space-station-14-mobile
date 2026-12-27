@@ -41,6 +41,11 @@
     <string name="launcher_game_ui_scale_hint">Размер чата, инвентаря, окон и меню</string>
     <string name="launcher_render_resolution">Разрешение рендеринга</string>
     <string name="launcher_lighting_graphics">Освещение и графика</string>
+  <string name="launcher_lighting_mode">Режим освещения</string>
+  <string name="launcher_lighting_mode_auto">Авто</string>
+  <string name="launcher_lighting_mode_cpu">CPU</string>
+  <string name="launcher_lighting_mode_gpu">GPU</string>
+  <string name="launcher_lighting_mode_hint">Авто: CPU при малом ОЗУ или старом GL. CPU экономит видеопамять, GPU разгружает процессор.</string>
     <string name="launcher_storage_cache">Хранилище и кэш</string>
     <string name="launcher_no_active_button">Кнопка не выбрана</string>
     <string name="launcher_controls_reset_toast">Восстановлена стандартная раскладка</string>

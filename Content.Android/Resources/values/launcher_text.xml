@@ -41,6 +41,11 @@
     <string name="launcher_game_ui_scale_hint">Scale of chat, inventory, windows and menus</string>
     <string name="launcher_render_resolution">Render Surface Resolution</string>
     <string name="launcher_lighting_graphics">Lighting &amp; Graphics</string>
+  <string name="launcher_lighting_mode">Lighting Mode</string>
+  <string name="launcher_lighting_mode_auto">Auto</string>
+  <string name="launcher_lighting_mode_cpu">CPU</string>
+  <string name="launcher_lighting_mode_gpu">GPU</string>
+  <string name="launcher_lighting_mode_hint">Auto picks CPU on low-RAM or older GL. CPU saves VRAM; GPU frees CPU.</string>
     <string name="launcher_storage_cache">Storage &amp; Cache</string>
     <string name="launcher_no_active_button">No active button selected</string>
     <string name="launcher_controls_reset_toast">Controls layout reset to default</string>

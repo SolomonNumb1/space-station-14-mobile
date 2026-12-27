@@ -96,6 +96,29 @@ public sealed partial class LauncherActivity : Activity
     private OfflineSandboxConnection? _launcherServerConn;
     private EditText? _sandboxCustomDirInput;
     private TextView? _sandboxFolderStatusText;
+    private TextView? _sandboxPathText;
+    private Button? _sandboxAccessBtn;
+    private string? _sandboxStorageFilesDir;
+
+    private void UpdateSandboxStorageUi()
+    {
+        if (_sandboxPathText == null || string.IsNullOrEmpty(_sandboxStorageFilesDir))
+            return;
+
+        var sandboxDir = LocalServerConfig.GetSandboxDir(_sandboxStorageFilesDir);
+        if (PublicStorage.NeedsAllFilesAccessPrompt)
+        {
+            _sandboxPathText.Text = $"Data: {sandboxDir} (restricted — enable access for {PublicStorage.PublicRoot})";
+            if (_sandboxAccessBtn != null)
+                _sandboxAccessBtn.Visibility = ViewStates.Visible;
+        }
+        else
+        {
+            _sandboxPathText.Text = $"Data: {sandboxDir}";
+            if (_sandboxAccessBtn != null)
+                _sandboxAccessBtn.Visibility = ViewStates.Gone;
+        }
+    }
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -147,6 +170,7 @@ public sealed partial class LauncherActivity : Activity
             GetSharedPreferences("ss14_mobile_config", FileCreationMode.Private),
             FilesDir?.AbsolutePath);
         UpdateAccountButton();
+        UpdateSandboxStorageUi();
 
         if (ContentDownloadService.IsDownloading)
         {
@@ -1826,6 +1850,49 @@ public sealed partial class LauncherActivity : Activity
             gfxBtnsLayout.AddView(btn);
         }
         gfxCard.AddView(gfxBtnsLayout);
+
+        var lightModeLabel = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_lighting_mode), 11f, LauncherTheme.Foreground);
+        lightModeLabel.Typeface = Typeface.DefaultBold;
+        lightModeLabel.SetPadding(0, (int)(8 * density), 0, 0);
+        gfxCard.AddView(lightModeLabel);
+
+        var currentLightMode = prefs?.GetString("lighting_mode", "auto") ?? "auto";
+        var lightModeBtnsLayout = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        lightModeBtnsLayout.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = (int)(5 * density)
+        };
+        var lightModeBtnList = new List<Button>();
+        foreach (var (text, val) in new (string text, string val)[]
+        {
+            (GetString(Resource.String.launcher_lighting_mode_auto), "auto"),
+            (GetString(Resource.String.launcher_lighting_mode_cpu), "cpu"),
+            (GetString(Resource.String.launcher_lighting_mode_gpu), "gpu")
+        })
+        {
+            var isSel = currentLightMode == val;
+            var btn = LauncherUiHelper.CreateButton(this, text, isSel ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, isSel ? Color.White : LauncherTheme.Foreground, null, 11f, true, 30, 3f);
+            btn.LayoutParameters = new LinearLayout.LayoutParams(0, LauncherTheme.Dp(30), 1f) { RightMargin = val == "gpu" ? 0 : LauncherTheme.Dp(4) };
+            btn.Click += (_, _) =>
+            {
+                currentLightMode = val;
+                prefs?.Edit()?.PutString("lighting_mode", val)?.Apply();
+                foreach (var b in lightModeBtnList)
+                {
+                    var active = b == btn;
+                    b.Background = LauncherTheme.CreateBox(active ? LauncherTheme.ControlHigh : LauncherTheme.ControlMid, 3);
+                    b.SetTextColor(active ? Color.White : LauncherTheme.Foreground);
+                }
+            };
+            lightModeBtnList.Add(btn);
+            lightModeBtnsLayout.AddView(btn);
+        }
+        gfxCard.AddView(lightModeBtnsLayout);
+
+        var lightModeHint = LauncherUiHelper.CreateBodyText(this, GetString(Resource.String.launcher_lighting_mode_hint), 10f, LauncherTheme.SubText);
+        lightModeHint.SetPadding(0, (int)(4 * density), 0, 0);
+        gfxCard.AddView(lightModeHint);
+
         tuningCol.AddView(gfxCard);
 
         AddDownloadSettings(tuningCol);
@@ -2922,33 +2989,38 @@ public sealed partial class LauncherActivity : Activity
         _sandboxFolderStatusText = folderHintTv;
         body.AddView(folderHintTv);
 
+        _sandboxStorageFilesDir = filesDir;
         var sandboxPathTv = LauncherUiHelper.CreateBodyText(
             this,
-            $"Server data folder: {LocalServerConfig.GetSandboxDir(filesDir)}",
-            10f,
+            string.Empty,
+            10.5f,
             LauncherTheme.SubText);
-        sandboxPathTv.SetPadding(0, dp(6), 0, dp(2));
+        sandboxPathTv.SetPadding(0, dp(6), 0, dp(4));
+        _sandboxPathText = sandboxPathTv;
         body.AddView(sandboxPathTv);
 
-        if (PublicStorage.NeedsAllFilesAccessPrompt)
+        var accessBtn = LauncherUiHelper.CreateButton(
+            this,
+            $"Enable {PublicStorage.PublicRoot} (All Files Access)",
+            LauncherTheme.ControlHigh,
+            Color.White,
+            null,
+            11f,
+            true,
+            32,
+            3f);
+        accessBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, dp(32))
         {
-            var accessBtn = LauncherUiHelper.CreateButton(
-                this,
-                $"Allow All Files Access ({PublicStorage.PublicRoot})",
-                LauncherTheme.ControlMid,
-                LauncherTheme.Foreground,
-                null,
-                11f,
-                false,
-                32,
-                3f);
-            accessBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, dp(32))
-            {
-                BottomMargin = dp(4)
-            };
-            accessBtn.Click += (_, _) => PublicStorage.RequestAllFilesAccess(this);
-            body.AddView(accessBtn);
-        }
+            BottomMargin = dp(4)
+        };
+        accessBtn.Click += (_, _) =>
+        {
+            Toast.MakeText(this, "Enable 'All files access', then return here.", ToastLength.Long)?.Show();
+            PublicStorage.RequestAllFilesAccess(this);
+        };
+        _sandboxAccessBtn = accessBtn;
+        body.AddView(accessBtn);
+        UpdateSandboxStorageUi();
 
         LocalServerConfig ReadUiConfig()
         {
@@ -3058,6 +3130,9 @@ public sealed partial class LauncherActivity : Activity
             handler.RemoveCallbacksAndMessages(null);
             _sandboxCustomDirInput = null;
             _sandboxFolderStatusText = null;
+            _sandboxPathText = null;
+            _sandboxAccessBtn = null;
+            _sandboxStorageFilesDir = null;
         };
 
         refresh();
@@ -3216,6 +3291,8 @@ public sealed partial class LauncherActivity : Activity
         intent.PutExtra("display_resolution", dispRes);
         var gfxProfile = prefs.GetString("graphics_profile", "fast") ?? "fast";
         intent.PutExtra("graphics_profile", gfxProfile);
+        var lightMode = prefs.GetString("lighting_mode", "auto") ?? "auto";
+        intent.PutExtra("lighting_mode", lightMode);
     }
 
     private void OpenUrl(string url)

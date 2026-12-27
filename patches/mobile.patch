@@ -1363,9 +1363,18 @@ index fbec054dd..2e704d232 100644
                  {
                      _postShaderEventEntries.Clear();
 diff --git a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
-index 73cadae80..493734ff9 100644
+index 73cadae80..2ca69ce67 100644
 --- a/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
 +++ b/Robust.Client/Graphics/Clyde/Clyde.LightRendering.cs
+@@ -40,7 +40,7 @@ namespace Robust.Client.Graphics.Clyde
+         private const float SharedOccluderNeighbourQueryPadding = 1f + SharedOccluderEdgeTolerance;
+         // Horizontal width, in pixels, of the shadow maps used to render FOV.
+         // I figured this was more accuracy sensitive than lights so resolution is significantly higher.
+-        private const int FovMapSize = 2048;
++        private static int FovMapSize => OperatingSystem.IsAndroid() ? 256 : 2048;
+ 
+         private ClydeShaderInstance _fovDebugShaderInstance = default!;
+ 
 @@ -218,9 +218,16 @@ namespace Robust.Client.Graphics.Clyde
  
              ClydeHandle LoadShaderHandle(string path)
@@ -1385,7 +1394,42 @@ index 73cadae80..493734ff9 100644
                  }
  
                  _clydeSawmill.Warning($"Can't load shader {path}\n");
-@@ -318,15 +325,30 @@ namespace Robust.Client.Graphics.Clyde
+@@ -234,6 +241,34 @@ namespace Robust.Client.Graphics.Clyde
+             _wallBleedBlurShaderHandle = LoadShaderHandle("/Shaders/Internal/wall-bleed-blur.swsl");
+             _lightBlurShaderHandle = LoadShaderHandle("/Shaders/Internal/light-blur.swsl");
+             _mergeWallLayerShaderHandle = LoadShaderHandle("/Shaders/Internal/wall-merge.swsl");
++            _mobileLightmapShaderHandle = LoadShaderHandle("/Shaders/Internal/mobile-lightmap.swsl");
++            _mobileLightmap = ShouldUseMobileLightmap();
++            _clydeSawmill.Info($"[ClydeLighting] Mobile CPU lightmap: {_mobileLightmap} (floatFBO={_hasGLFloatFramebuffers})");
++        }
++
++        private bool ShouldUseMobileLightmap()
++        {
++            if (!OperatingSystem.IsAndroid())
++                return false;
++
++            var env = Environment.GetEnvironmentVariable("SS14_MOBILE_LIGHTMAP");
++            if (env == "1" || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase))
++                return true;
++            if (env == "0" || string.Equals(env, "false", StringComparison.OrdinalIgnoreCase))
++                return false;
++
++            if (!_hasGLFloatFramebuffers)
++                return true;
++
++            try
++            {
++                var totalBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
++                if (totalBytes > 0 && totalBytes <= 6L * 1024 * 1024 * 1024)
++                    return true;
++            }
++            catch { }
++
++            return false;
+         }
+ 
+         private void DrawFov(Viewport viewport, IEye eye)
+@@ -318,15 +353,30 @@ namespace Robust.Client.Graphics.Clyde
              CheckGlError();
              if (_hasGLFloatFramebuffers)
              {
@@ -1419,9 +1463,13 @@ index 73cadae80..493734ff9 100644
              CheckGlError();
  
              BindVertexArray(_occlusionVao.Handle);
-@@ -377,7 +399,8 @@ namespace Robust.Client.Graphics.Clyde
+@@ -375,9 +425,11 @@ namespace Robust.Client.Graphics.Clyde
+                 (count, expandedBounds) = GetLightsToRender(mapId, worldBounds, worldAABB);
+             }
  
-             UpdateOcclusionGeometry(mapId, expandedBounds, eye.Position.Position);
+-            UpdateOcclusionGeometry(mapId, expandedBounds, eye.Position.Position);
++            if (!_mobileLightmap || eye.DrawFov)
++                UpdateOcclusionGeometry(mapId, expandedBounds, eye.Position.Position);
  
 -            DrawFov(viewport, eye);
 +            if (eye.DrawFov && _lightManager.DrawHardFov)
@@ -1429,7 +1477,60 @@ index 73cadae80..493734ff9 100644
  
              if (!_lightManager.DrawLighting)
              {
-@@ -451,10 +474,24 @@ namespace Robust.Client.Graphics.Clyde
+@@ -387,31 +439,34 @@ namespace Robust.Client.Graphics.Clyde
+                 return;
+             }
+ 
+-            using (DebugGroup("Draw shadow depth"))
+-            using (_prof.Group("Draw shadow depth"))
++            if (!_mobileLightmap)
+             {
+-                PrepareDepthDraw(RtToLoaded(_shadowRenderTarget));
+-                GL.CullFace(CullFaceMode.Back);
+-                CheckGlError();
+-
+-                if (_lightManager.DrawShadows)
++                using (DebugGroup("Draw shadow depth"))
++                using (_prof.Group("Draw shadow depth"))
+                 {
+-                    for (var i = 0; i < count; i++)
++                    PrepareDepthDraw(RtToLoaded(_shadowRenderTarget));
++                    GL.CullFace(CullFaceMode.Back);
++                    CheckGlError();
++
++                    if (_lightManager.DrawShadows)
+                     {
+-                        ref var lightData = ref _lightsToRenderList[i];
+-                        var light = lightData.Light;
++                        for (var i = 0; i < count; i++)
++                        {
++                            ref var lightData = ref _lightsToRenderList[i];
++                            var light = lightData.Light;
+ 
+-                        if (lightData.ShadowMapIndex < 0) continue;
++                            if (lightData.ShadowMapIndex < 0) continue;
+ 
+-                        DrawOcclusionDepth(
+-                            lightData.Position,
+-                            ShadowMapSize,
+-                            light.Radius,
+-                            lightData.ShadowMapIndex);
++                            DrawOcclusionDepth(
++                                lightData.Position,
++                                ShadowMapSize,
++                                light.Radius,
++                                lightData.ShadowMapIndex);
++                        }
+                     }
+-                }
+ 
+-                FinalizeDepthDraw();
++                    FinalizeDepthDraw();
++                }
+             }
+ 
+             IsStencilling = true;
+@@ -451,10 +506,24 @@ namespace Robust.Client.Graphics.Clyde
              DebugTools.Assert(oldTarget.Equals(_currentRenderTarget));
              DebugTools.Assert(_currentBoundRenderTarget.TextureHandle.Equals(viewport.LightRenderTarget.Texture.TextureId));
  
@@ -1457,12 +1558,41 @@ index 73cadae80..493734ff9 100644
              lightShader.Use();
  
              SetupGlobalUniformsImmediate(lightShader, ShadowTexture);
-@@ -570,14 +607,17 @@ namespace Robust.Client.Graphics.Clyde
+@@ -470,6 +539,19 @@ namespace Robust.Client.Graphics.Clyde
+             GL.StencilOp(TKStencilOp.Keep, TKStencilOp.Keep, TKStencilOp.Keep);
+             CheckGlError();
+ 
++            var lightQuads = count;
++            if (_mobileLightmap)
++            {
++                var lightmapDrawn = false;
++                using (_prof.Group("Draw mobile lightmap"))
++                {
++                    lightmapDrawn = DrawMobileLightmap(mapId, expandedBounds, count, eye.Position.Position);
++                }
++
++                if (lightmapDrawn)
++                    lightQuads = 0;
++            }
++
+             var lastRange = float.NaN;
+             var lastPower = float.NaN;
+             var lastColor = new Color(float.NaN, float.NaN, float.NaN, float.NaN);
+@@ -480,7 +562,7 @@ namespace Robust.Client.Graphics.Clyde
+ 
+             using (_prof.Group("Draw Lights"))
+             {
+-                for (var i = 0; i < count; i++)
++                for (var i = 0; i < lightQuads; i++)
+                 {
+                     ref var lightData = ref _lightsToRenderList[i];
+                     var component = lightData.Light;
+@@ -570,14 +652,17 @@ namespace Robust.Client.Graphics.Clyde
              if (_cfg.GetCVar(CVars.LightBlur))
                  BlurRenderTarget(viewport, viewport.LightRenderTarget, viewport.LightBlurTarget, eye, 14f);
  
 -            using (_prof.Group("BlurOntoWalls"))
-+            if (_cfg.GetCVar(CVars.LightWallBleed))
++            if ((!_mobileLightmap && _cfg.GetCVar(CVars.LightWallBleed)) || _mobileLightmapLastFailed)
              {
 -                BlurOntoWalls(viewport, eye);
 -            }
@@ -1481,7 +1611,7 @@ index 73cadae80..493734ff9 100644
              }
  
              BindRenderTargetFull(viewport.RenderTarget);
-@@ -698,35 +738,32 @@ namespace Robust.Client.Graphics.Clyde
+@@ -698,35 +783,32 @@ namespace Robust.Client.Graphics.Clyde
  
              if (state.shadowCastingCount > _maxShadowcastingLights)
              {
@@ -1529,7 +1659,7 @@ index 73cadae80..493734ff9 100644
              _debugStats.TotalLights += state.count;
              _debugStats.ShadowLights += renderedShadowCastingCount;
  
-@@ -897,7 +934,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -897,7 +979,10 @@ namespace Robust.Client.Graphics.Clyde
              CalcScreenMatrices(viewport.Size, out var proj, out var view);
              SetProjViewBuffer(proj, view);
  
@@ -1541,7 +1671,7 @@ index 73cadae80..493734ff9 100644
              shader.Use();
  
              SetupGlobalUniformsImmediate(shader, viewport.LightRenderTarget.Texture);
-@@ -958,7 +998,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -958,7 +1043,10 @@ namespace Robust.Client.Graphics.Clyde
              CheckGlError();
              IsBlending = false;
  
@@ -1553,7 +1683,7 @@ index 73cadae80..493734ff9 100644
              shader.Use();
  
              var tex = viewport.WallBleedIntermediateRenderTarget2.Texture;
-@@ -990,7 +1033,12 @@ namespace Robust.Client.Graphics.Clyde
+@@ -990,7 +1078,12 @@ namespace Robust.Client.Graphics.Clyde
  
              // Applies FOV to the final framebuffer.
  
@@ -1567,7 +1697,7 @@ index 73cadae80..493734ff9 100644
              fovShader.Use();
  
              SetupGlobalUniformsImmediate(fovShader, FovTexture);
-@@ -1013,7 +1061,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1013,7 +1106,10 @@ namespace Robust.Client.Graphics.Clyde
          {
              // Applies FOV to the lighting framebuffer.
  
@@ -1579,7 +1709,7 @@ index 73cadae80..493734ff9 100644
              fovShader.Use();
  
              SetupGlobalUniformsImmediate(fovShader, FovTexture);
-@@ -1885,9 +1936,7 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1885,9 +1981,7 @@ namespace Robust.Client.Graphics.Clyde
              viewport.WallMaskRenderTarget?.Dispose();
              viewport.WallBleedIntermediateRenderTarget1?.Dispose();
              viewport.WallBleedIntermediateRenderTarget2?.Dispose();
@@ -1590,7 +1720,7 @@ index 73cadae80..493734ff9 100644
              var lightMapSampleParameters = new TextureSampleParameters { Filter = true };
  
              viewport.WallMaskRenderTarget = CreateRenderTarget(viewport.Size, RenderTargetColorFormat.R8,
-@@ -1945,6 +1994,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1945,6 +2039,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxShadowcastingLightsChanged(int newValue)
          {
@@ -1601,7 +1731,7 @@ index 73cadae80..493734ff9 100644
              _maxShadowcastingLights = newValue;
              DebugTools.Assert(_maxLights >= _maxShadowcastingLights);
  
-@@ -1977,6 +2030,10 @@ namespace Robust.Client.Graphics.Clyde
+@@ -1977,6 +2075,10 @@ namespace Robust.Client.Graphics.Clyde
  
          private void MaxLightsChanged(int value)
          {
@@ -11125,3 +11255,805 @@ index 000000000..921a55cb0
 +        raise SystemExit(f"Invalid ZIP entry {corrupted}")
 +
 +print(f"Packed RobustToolbox {version} into {output}")
+diff --git a/Resources/Shaders/Internal/mobile-lightmap.swsl b/Resources/Shaders/Internal/mobile-lightmap.swsl
+new file mode 100644
+index 000000000..c5d377a4b
+--- /dev/null
++++ b/Resources/Shaders/Internal/mobile-lightmap.swsl
+@@ -0,0 +1,23 @@
++// Android mobile lighting: one additive quad with the CPU-built lightmap,
++// replaces the per-light shadow map quads. See Clyde.MobileLighting.cs.
++preset raw;
++
++uniform highp vec2 lightmapMin;
++uniform highp vec2 lightmapInvSize;
++
++varying highp vec2 worldPosition;
++
++void vertex()
++{
++    highp vec3 transformed = modelMatrix * vec3(VERTEX, 1.0);
++    worldPosition = transformed.xy;
++    transformed = projectionMatrix * viewMatrix * transformed;
++
++    VERTEX = transformed.xy;
++}
++
++void fragment()
++{
++    highp vec4 light = zTexture((worldPosition - lightmapMin) * lightmapInvSize);
++    COLOR = vec4(light.rgb, 1.0);
++}
+diff --git a/Robust.Client/Graphics/Clyde/Clyde.MobileLighting.cs b/Robust.Client/Graphics/Clyde/Clyde.MobileLighting.cs
+new file mode 100644
+index 000000000..a95b98dc5
+--- /dev/null
++++ b/Robust.Client/Graphics/Clyde/Clyde.MobileLighting.cs
+@@ -0,0 +1,767 @@
++using System;
++using System.Collections.Generic;
++using System.Numerics;
++using OpenToolkit.Graphics.OpenGL4;
++using Robust.Shared.GameObjects;
++using Robust.Shared.Map;
++using Robust.Shared.Maths;
++using Robust.Shared.Physics;
++using Robust.Shared.Graphics;
++using SixLabors.ImageSharp.PixelFormats;
++using TextureWrapMode = Robust.Shared.Graphics.TextureWrapMode;
++
++namespace Robust.Client.Graphics.Clyde
++{
++    // Android mobile lighting: replaces the per-light 512x512 shadow maps with one
++    // CPU-built lightmap rasterized over the visible world rect (1 world unit per cell).
++    // Occluders are rasterized into the grid as opaque cells, every light is flood
++    // filled over the grid, and the result goes into the light render target with a
++    // single additive quad. Sprite shaders still sample the same light render target.
++    // The grid is aligned to the tile lattice of the grid the camera is on, not to
++    // whole world units: the station grid sits at a fractional world offset, so
++    // world-aligned cells would cut every wall tile in two, mark the floor around it
++    // solid and stop the light there. A cell is solid when an occluder covers part of
++    // it, so the flood fill reaches the floor next to a wall and lights the wall itself.
++    // Stock lighting fills the rest of the wall with light.wall_bleed, which Android
++    // disables, so the CPU lightmap bleeds neighbouring light into those cells.
++    //
++    // shortcut: light masks (PointLightComponent.Mask) are ignored here, only a
++    // handful of content lights use them. Upgrade when a masked light must look right.
++    internal sealed partial class Clyde
++    {
++        private bool _mobileLightmap;
++        private ClydeHandle _mobileLightmapShaderHandle;
++
++        private ClydeTexture? _mobileLightmapTexture;
++        private int _mobileLightmapTextureWidth;
++        private int _mobileLightmapTextureHeight;
++
++        private bool _mobileLightmapWarned;
++
++        // Set when the last frame fell back to per-light quads: the wall bleed passes
++        // run for it, because without them walls stay pitch black.
++        private bool _mobileLightmapLastFailed;
++        private long _mobileLightmapLastFaultLogMs;
++
++        private bool DrawMobileLightmap(MapId map, Box2 expandedBounds, int count, Vector2 eyePosition)
++        {
++            if (_mobileLightmapShaderHandle == default ||
++                !_loadedShaders.TryGetValue(_mobileLightmapShaderHandle, out var loadedShader))
++            {
++                if (!_mobileLightmapWarned)
++                {
++                    _mobileLightmapWarned = true;
++                    _mobileLightmapLastFailed = true;
++                    _clydeSawmill.Warning("Mobile lightmap shader is missing, drawing lights per source instead");
++                }
++
++                return false;
++            }
++
++            try
++            {
++                var drawn = DrawMobileLightmapInner(map, expandedBounds, count, eyePosition, loadedShader);
++                _mobileLightmapLastFailed = !drawn;
++                return drawn;
++            }
++            catch (Exception ex)
++            {
++                // No latch: the first frames can render before the entity systems are
++                // up, and a one-off GL hiccup must not kill the lightmap for the session.
++                _mobileLightmapLastFailed = true;
++                if (Environment.TickCount64 - _mobileLightmapLastFaultLogMs > 5000)
++                {
++                    _mobileLightmapLastFaultLogMs = Environment.TickCount64;
++                    _clydeSawmill.Error($"Mobile lightmap failed, falling back to per-light lights: {ex}");
++                }
++
++                return false;
++            }
++        }
++
++        private bool DrawMobileLightmapInner(MapId map, Box2 expandedBounds, int count,
++            Vector2 eyePosition, LoadedShader loadedShader)
++        {
++            // Wall occluders are tile sized boxes, so the cells have to line up with the
++            // tile lattice of the grid the camera is on: the station grid sits at a
++            // fractional world offset, and world aligned cells would cut every wall.
++            var align = Vector2.Zero;
++            if (_mapSystem.TryFindGridAt(map, eyePosition, out var gridUid, out _))
++                align = _transformSystem.GetWorldPosition(gridUid);
++
++            SetUpMobileLightmapGrid(expandedBounds, align, out var cells);
++            ClearMobileLightmap(cells);
++
++            var occlude = _lightManager.DrawShadows;
++            if (occlude)
++                RasterizeMobileLightmapOccluders(map, expandedBounds);
++
++            for (var i = 0; i < count; i++)
++            {
++                ref var lightData = ref _lightsToRenderList[i];
++                AddMobileLightmapLight(ref lightData, occlude && lightData.Light.CastShadows);
++            }
++
++            if (occlude)
++                BleedMobileLightmap(cells);
++
++            FillMobileLightmapPixels();
++
++            var width = _mobileLightmapWidth;
++            var height = _mobileLightmapHeight;
++            var pixels = _mobileLightmapPixels;
++
++            if (_mobileLightmapTexture == null ||
++                _mobileLightmapTextureWidth != width ||
++                _mobileLightmapTextureHeight != height)
++            {
++                _mobileLightmapTexture?.Dispose();
++                var loadParams = new TextureLoadParameters
++                {
++                    Srgb = false,
++                    SampleParameters = new TextureSampleParameters
++                    {
++                        Filter = true,
++                        WrapMode = TextureWrapMode.None,
++                    },
++                };
++
++                var blankTexture = CreateBlankTexture<Rgba32>(
++                    new Vector2i(width, height),
++                    "mobile-lightmap",
++                    loadParams);
++                _mobileLightmapTexture = (ClydeTexture) blankTexture;
++                _mobileLightmapTextureWidth = width;
++                _mobileLightmapTextureHeight = height;
++            }
++
++            _mobileLightmapTexture.SetSubImage(
++                Vector2i.Zero,
++                new Vector2i(width, height),
++                pixels.AsSpan(0, cells));
++
++            var shader = loadedShader.Program;
++            shader.Use();
++
++            SetupGlobalUniformsImmediate(shader, _mobileLightmapTexture);
++            SetTexture(TextureUnit.Texture0, _mobileLightmapTexture);
++            shader.SetUniformTextureMaybe(UniIMainTexture, TextureUnit.Texture0);
++            shader.SetUniformMaybe("lightmapMin", _mobileLightmapMin);
++            shader.SetUniformMaybe("lightmapInvSize",
++                new Vector2(1f / (width * _mobileLightmapCell), 1f / (height * _mobileLightmapCell)));
++
++            var half = new Vector2(width * _mobileLightmapCell, height * _mobileLightmapCell) / 2f;
++            var center = _mobileLightmapMin + half;
++            _drawQuad(-half, half, Matrix3x2.CreateTranslation(center), shader);
++            return true;
++        }
++
++        private void MobileLightmapChanged(bool value)
++        {
++            _mobileLightmap = value;
++            // The grid arrays and texture are recreated on demand by the next frame.
++            _mobileLightmapTexture?.Dispose();
++            _mobileLightmapTexture = null;
++            _mobileLightmapTextureWidth = 0;
++            _mobileLightmapTextureHeight = 0;
++            _mobileLightmapCapacity = 0;
++        }
++
++        private void RasterizeMobileLightmapOccluders(MapId map, Box2 bounds)
++        {
++            var xforms = _entityManager.GetEntityQuery<TransformComponent>();
++            var queryBounds = bounds.Enlarged(SharedOccluderNeighbourQueryPadding);
++
++            _occluderTrees.Clear();
++            _occluderSystem.GetIntersectingTrees(map, queryBounds, ref _occluderTrees);
++
++            var state = (this, xforms);
++            foreach (var (uid, comp) in _occluderTrees)
++            {
++                var treeBounds = _transformSystem.GetInvWorldMatrix(uid, xforms).TransformBox(queryBounds);
++                comp.Tree.QueryAabb(ref state, MobileLightmapOccluderQuery, treeBounds);
++            }
++        }
++
++        // Static with explicit state so the per-tree query allocates no closure or delegate.
++        private static bool MobileLightmapOccluderQuery(
++            ref (Clyde clyde, EntityQuery<TransformComponent> xforms) state,
++            in ComponentTreeEntry<OccluderComponent> entry)
++        {
++            var occluder = entry.Component;
++            if (!occluder.Enabled)
++                return true;
++
++            var polygon = occluder.Polygon;
++            if (polygon.Length < 3)
++                return true;
++
++            var worldTransform = state.clyde._transformSystem.GetWorldMatrix(entry.Transform, state.xforms);
++            state.clyde.RasterizeMobileLightmapOccluder(polygon, worldTransform);
++            return true;
++        }
++
++        // The CPU part of the lightmap below has no engine dependencies, so
++        // tools/LightmapBench compiles this exact block and checks it against the
++        // previous implementation bit for bit. Keep the markers.
++        // mobile-lightmap-cpu-core: begin
++        private const float MobileLightmapCellSize = 1f;
++
++        // Hard cap on grid cells. The grid is the visible world rect plus light centers,
++        // so on phones it stays around 100x100 cells.
++        private const int MobileLightmapMaxCells = 96 * 1024;
++
++        // Cells that only touch an occluder with a zero area edge (shared tile borders,
++        // float noise) stay open to the flood fill.
++        private const float MobileLightmapOccluderEpsilon = 1e-4f;
++
++        private const int MobileLightmapFalloffSteps = 256;
++
++        // Lights come in a handful of (curve, falloff) pairs, so the falloff table is
++        // built once per pair instead of 256 square roots per light per frame. Energy
++        // is not part of the key (it flickers): it is applied per cell.
++        private const int MobileLightmapFalloffCacheLimit = 64;
++
++        private float[] _mobileLightmapAccum = Array.Empty<float>();
++        private Rgba32[] _mobileLightmapPixels = Array.Empty<Rgba32>();
++        private int[] _mobileLightmapSeen = Array.Empty<int>();
++        private bool[] _mobileLightmapSolid = Array.Empty<bool>();
++        private float[] _mobileLightmapBleed = Array.Empty<float>();
++        // Flood fill queue of (x, y) pairs, so cells never need a division to find their column.
++        private int[] _mobileLightmapQueue = Array.Empty<int>();
++        // Squared distance from the current light to every column and row center.
++        private float[] _mobileLightmapColumnDistance = Array.Empty<float>();
++        private float[] _mobileLightmapRowDistance = Array.Empty<float>();
++
++        private readonly Dictionary<(float Curve, float Falloff), float[]> _mobileLightmapFalloffCache = new();
++        private float _mobileLightmapLastCurve = float.NaN;
++        private float _mobileLightmapLastFalloff = float.NaN;
++        private float[]? _mobileLightmapLastFalloffLut;
++
++        private int _mobileLightmapCapacity;
++        private int _mobileLightmapWidth;
++        private int _mobileLightmapHeight;
++        private Vector2 _mobileLightmapMin;
++        private float _mobileLightmapCell = MobileLightmapCellSize;
++        private int _mobileLightmapStamp;
++
++        private void SetUpMobileLightmapGrid(Box2 bounds, Vector2 align, out int cells)
++        {
++            var cell = MobileLightmapCellSize;
++            var (min, width, height) = MobileLightmapGridSize(bounds, align, cell);
++
++            while (width * height > MobileLightmapMaxCells)
++            {
++                cell *= 2f;
++                (min, width, height) = MobileLightmapGridSize(bounds, align, cell);
++            }
++
++            // Round up to 16: the bounds follow the camera by less than a cell per
++            // frame, so an exact size would recreate the GPU texture constantly.
++            // Extra cells are just lit black, the quad covers them too.
++            width = (width + 15) & ~15;
++            height = (height + 15) & ~15;
++
++            _mobileLightmapCell = cell;
++            _mobileLightmapWidth = width;
++            _mobileLightmapHeight = height;
++            _mobileLightmapMin = min;
++            cells = width * height;
++
++            if (_mobileLightmapColumnDistance.Length < width)
++                _mobileLightmapColumnDistance = new float[width];
++            if (_mobileLightmapRowDistance.Length < height)
++                _mobileLightmapRowDistance = new float[height];
++
++            if (cells <= _mobileLightmapCapacity)
++                return;
++
++            _mobileLightmapCapacity = cells;
++            _mobileLightmapAccum = new float[cells * 3];
++            _mobileLightmapPixels = new Rgba32[cells];
++            _mobileLightmapSeen = new int[cells];
++            _mobileLightmapSolid = new bool[cells];
++            _mobileLightmapQueue = new int[cells * 2];
++            _mobileLightmapBleed = new float[cells * 3];
++            _mobileLightmapStamp = 0;
++        }
++
++        // Whole cells counted from the tile lattice of the grid the camera is on. The
++        // station grid sits at a fractional world offset, so snapping cells to world
++        // units would slice every wall tile into two cells.
++        private static (Vector2 Min, int Width, int Height) MobileLightmapGridSize(
++            Box2 bounds, Vector2 align, float cell)
++        {
++            var min = align + new Vector2(
++                MathF.Floor((bounds.Left - align.X) / cell) * cell,
++                MathF.Floor((bounds.Bottom - align.Y) / cell) * cell);
++            var width = Math.Max(1, (int) MathF.Ceiling((bounds.Right - min.X) / cell));
++            var height = Math.Max(1, (int) MathF.Ceiling((bounds.Top - min.Y) / cell));
++            return (min, width, height);
++        }
++
++        private void ClearMobileLightmap(int cells)
++        {
++            Array.Clear(_mobileLightmapAccum, 0, cells * 3);
++            Array.Clear(_mobileLightmapSolid, 0, cells);
++        }
++
++        // Light that reaches a wall cell is copied from the closest lit neighbours, the
++        // same idea as light.wall_bleed. Reads come from the untouched accumulation
++        // buffer, so light does not creep deeper into thick walls.
++        private const float MobileLightmapWallBleed = 0.55f;
++
++        private void BleedMobileLightmap(int cells)
++        {
++            var width = _mobileLightmapWidth;
++            var height = _mobileLightmapHeight;
++            var accum = _mobileLightmapAccum;
++            var solid = _mobileLightmapSolid;
++            var bleed = _mobileLightmapBleed;
++
++            for (var y = 0; y < height; y++)
++            {
++                var minY = Math.Max(0, y - 1);
++                var maxY = Math.Min(height - 1, y + 1);
++
++                for (var x = 0; x < width; x++)
++                {
++                    var index = y * width + x;
++                    if (!solid[index])
++                        continue;
++
++                    var minX = Math.Max(0, x - 1);
++                    var maxX = Math.Min(width - 1, x + 1);
++                    var red = 0f;
++                    var green = 0f;
++                    var blue = 0f;
++
++                    for (var ny = minY; ny <= maxY; ny++)
++                    {
++                        var row = ny * width;
++                        for (var nx = minX; nx <= maxX; nx++)
++                        {
++                            var neighbour = row + nx;
++                            if (neighbour == index)
++                                continue;
++
++                            var baseIndex = neighbour * 3;
++                            if (accum[baseIndex] > red)
++                                red = accum[baseIndex];
++                            if (accum[baseIndex + 1] > green)
++                                green = accum[baseIndex + 1];
++                            if (accum[baseIndex + 2] > blue)
++                                blue = accum[baseIndex + 2];
++                        }
++                    }
++
++                    var own = index * 3;
++                    bleed[own] = MathF.Max(accum[own], red * MobileLightmapWallBleed);
++                    bleed[own + 1] = MathF.Max(accum[own + 1], green * MobileLightmapWallBleed);
++                    bleed[own + 2] = MathF.Max(accum[own + 2], blue * MobileLightmapWallBleed);
++                }
++            }
++
++            for (var i = 0; i < cells; i++)
++            {
++                if (!solid[i])
++                    continue;
++
++                var baseIndex = i * 3;
++                accum[baseIndex] = bleed[baseIndex];
++                accum[baseIndex + 1] = bleed[baseIndex + 1];
++                accum[baseIndex + 2] = bleed[baseIndex + 2];
++            }
++        }
++
++        private void FillMobileLightmapPixels()
++        {
++            var width = _mobileLightmapWidth;
++            var height = _mobileLightmapHeight;
++            var accum = _mobileLightmapAccum;
++            var pixels = _mobileLightmapPixels;
++
++            // Grid row 0 is the world bottom, but SetSubImage takes image-space rows
++            // (top first) and flips them for OpenGL, so write the rows upside down.
++            for (var y = 0; y < height; y++)
++            {
++                var source = y * width * 3;
++                var target = (height - 1 - y) * width;
++                for (var x = 0; x < width; x++, source += 3)
++                {
++                    pixels[target + x] = new Rgba32(
++                        ToByte(accum[source]),
++                        ToByte(accum[source + 1]),
++                        ToByte(accum[source + 2]),
++                        (byte) 255);
++                }
++            }
++        }
++
++        private static byte ToByte(float value)
++        {
++            if (value <= 0f)
++                return 0;
++            if (value >= 1f)
++                return 255;
++            return (byte) (value * 255f);
++        }
++
++        private void RasterizeMobileLightmapOccluder(ReadOnlySpan<Vector2> polygon, Matrix3x2 transform)
++        {
++            if (polygon.Length > 32)
++                return;
++
++            Span<Vector2> worldPolygon = stackalloc Vector2[polygon.Length];
++            var min = new Vector2(float.MaxValue);
++            var max = new Vector2(float.MinValue);
++            for (var i = 0; i < polygon.Length; i++)
++            {
++                var vertex = Vector2.Transform(polygon[i], transform);
++                worldPolygon[i] = vertex;
++                min = Vector2.Min(min, vertex);
++                max = Vector2.Max(max, vertex);
++            }
++
++            var cell = _mobileLightmapCell;
++            var width = _mobileLightmapWidth;
++            var height = _mobileLightmapHeight;
++            var origin = _mobileLightmapMin;
++            var solid = _mobileLightmapSolid;
++
++            var x0 = Math.Max(0, (int) MathF.Floor((min.X - origin.X) / cell));
++            var y0 = Math.Max(0, (int) MathF.Floor((min.Y - origin.Y) / cell));
++            var x1 = Math.Min(width - 1, (int) MathF.Floor((max.X - origin.X) / cell));
++            var y1 = Math.Min(height - 1, (int) MathF.Floor((max.Y - origin.Y) / cell));
++            if (x1 < x0 || y1 < y0)
++                return;
++
++            // Big occluders are rare and would cost a lot of point tests, fill the box.
++            if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4096)
++            {
++                for (var y = y0; y <= y1; y++)
++                {
++                    solid.AsSpan(y * width + x0, x1 - x0 + 1).Fill(true);
++                }
++
++                return;
++            }
++
++            // A cell is solid when the occluder covers part of it, so a floor cell that
++            // only touches a wall edge stays open to the flood fill.
++            if (IsAxisAlignedBox(worldPolygon))
++            {
++                for (var y = y0; y <= y1; y++)
++                {
++                    var cellMinY = origin.Y + y * cell;
++                    var overlapY = MathF.Min(cellMinY + cell, max.Y) - MathF.Max(cellMinY, min.Y);
++                    if (overlapY <= MobileLightmapOccluderEpsilon)
++                        continue;
++
++                    var row = y * width;
++                    for (var x = x0; x <= x1; x++)
++                    {
++                        var cellMinX = origin.X + x * cell;
++                        var overlapX = MathF.Min(cellMinX + cell, max.X) - MathF.Max(cellMinX, min.X);
++                        if (overlapX > MobileLightmapOccluderEpsilon)
++                            solid[row + x] = true;
++                    }
++                }
++
++                return;
++            }
++
++            // Rotated occluders: separating axis test between the convex polygon and the
++            // cell box, since those cannot be split per axis as cheaply.
++            Span<Vector2> normals = stackalloc Vector2[worldPolygon.Length];
++            for (var i = 0; i < worldPolygon.Length; i++)
++            {
++                var next = i + 1 == worldPolygon.Length ? 0 : i + 1;
++                var edge = worldPolygon[next] - worldPolygon[i];
++                var length = edge.Length();
++                if (length <= 1e-8f)
++                    return;
++
++                normals[i] = new Vector2(-edge.Y, edge.X) / length;
++            }
++
++            for (var y = y0; y <= y1; y++)
++            {
++                var cellMinY = origin.Y + y * cell;
++                for (var x = x0; x <= x1; x++)
++                {
++                    var cellMinX = origin.X + x * cell;
++                    if (CellOverlapsPolygon(worldPolygon, normals, cellMinX, cellMinY, cellMinX + cell, cellMinY + cell))
++                        solid[y * width + x] = true;
++                }
++            }
++        }
++
++        private static bool IsAxisAlignedBox(ReadOnlySpan<Vector2> polygon)
++        {
++            if (polygon.Length != 4)
++                return false;
++
++            var a = polygon[0];
++            var b = polygon[1];
++            var c = polygon[2];
++            var d = polygon[3];
++            return a.X == b.X && b.Y == c.Y && c.X == d.X && d.Y == a.Y ||
++                   a.Y == b.Y && b.X == c.X && c.Y == d.Y && d.X == a.X;
++        }
++
++        // Separating axis test between a convex polygon and a cell box: their projections
++        // overlap on every polygon edge normal and on both cell axes when they overlap.
++        private static bool CellOverlapsPolygon(
++            ReadOnlySpan<Vector2> polygon,
++            ReadOnlySpan<Vector2> normals,
++            float minX,
++            float minY,
++            float maxX,
++            float maxY)
++        {
++            var center = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
++            var half = new Vector2((maxX - minX) * 0.5f, (maxY - minY) * 0.5f);
++
++            if (!ProjectionsOverlap(polygon, Vector2.UnitX, center, half) ||
++                !ProjectionsOverlap(polygon, Vector2.UnitY, center, half))
++            {
++                return false;
++            }
++
++            for (var i = 0; i < normals.Length; i++)
++            {
++                if (!ProjectionsOverlap(polygon, normals[i], center, half))
++                    return false;
++            }
++
++            return true;
++        }
++
++        private static bool ProjectionsOverlap(
++            ReadOnlySpan<Vector2> polygon, Vector2 axis, Vector2 center, Vector2 half)
++        {
++            var min = float.MaxValue;
++            var max = float.MinValue;
++            for (var i = 0; i < polygon.Length; i++)
++            {
++                var projected = Vector2.Dot(polygon[i], axis);
++                if (projected < min)
++                    min = projected;
++                if (projected > max)
++                    max = projected;
++            }
++
++            var cellCenter = Vector2.Dot(center, axis);
++            var cellExtent = MathF.Abs(axis.X) * half.X + MathF.Abs(axis.Y) * half.Y;
++            return max - (cellCenter - cellExtent) > MobileLightmapOccluderEpsilon &&
++                   cellCenter + cellExtent - min > MobileLightmapOccluderEpsilon;
++        }
++
++        private float[] GetMobileLightmapFalloff(float curveFactor, float falloff)
++        {
++            if (_mobileLightmapLastFalloffLut != null &&
++                curveFactor.Equals(_mobileLightmapLastCurve) &&
++                falloff.Equals(_mobileLightmapLastFalloff))
++            {
++                return _mobileLightmapLastFalloffLut;
++            }
++
++            if (!_mobileLightmapFalloffCache.TryGetValue((curveFactor, falloff), out var lut))
++            {
++                if (_mobileLightmapFalloffCache.Count >= MobileLightmapFalloffCacheLimit)
++                    _mobileLightmapFalloffCache.Clear();
++
++                lut = new float[MobileLightmapFalloffSteps];
++                var lastIndex = lut.Length - 1;
++                for (var i = 0; i <= lastIndex; i++)
++                {
++                    var s2 = i / (float) lastIndex;
++                    var s = MathF.Sqrt(s2);
++                    var curve = s + (s2 - s) * curveFactor;
++                    lut[i] = Math.Clamp((1f - s2) * (1f - s2) / (1f + falloff * curve), 0f, 1f);
++                }
++
++                _mobileLightmapFalloffCache[(curveFactor, falloff)] = lut;
++            }
++
++            _mobileLightmapLastCurve = curveFactor;
++            _mobileLightmapLastFalloff = falloff;
++            _mobileLightmapLastFalloffLut = lut;
++            return lut;
++        }
++
++        private void AddMobileLightmapLight(ref LightRenderData lightData, bool occlude)
++        {
++            var light = lightData.Light;
++            var radius = light.Radius;
++            if (radius <= 0f)
++                return;
++
++            var invRadiusSquared = 1f / (radius * radius);
++            var falloffLut = GetMobileLightmapFalloff(Math.Clamp(light.CurveFactor, 0f, 1f), light.Falloff);
++            var lastIndex = falloffLut.Length - 1;
++            var power = light.Energy;
++            var color = light.Color;
++            var cell = _mobileLightmapCell;
++            var width = _mobileLightmapWidth;
++            var height = _mobileLightmapHeight;
++            var origin = _mobileLightmapMin;
++            var position = lightData.Position;
++            var accum = _mobileLightmapAccum;
++
++            // The grid always covers every light center, clamping only guards the exact edge.
++            var startX = Math.Clamp((int) MathF.Floor((position.X - origin.X) / cell), 0, width - 1);
++            var startY = Math.Clamp((int) MathF.Floor((position.Y - origin.Y) / cell), 0, height - 1);
++
++            var radiusSquared = radius * radius;
++
++            // Every cell closer than the radius lies in this box: a cell outside it is at
++            // least (reach - 0.5) cells away from the light. Neither loop leaves it.
++            var reach = (int) MathF.Ceiling(radius / cell) + 1;
++            var minX = Math.Max(0, startX - reach);
++            var maxX = Math.Min(width - 1, startX + reach);
++            var minY = Math.Max(0, startY - reach);
++            var maxY = Math.Min(height - 1, startY + reach);
++
++            // Same per-cell distance as before, (dx * dx + dy * dy + 1), with dx * dx and
++            // dy * dy computed once per column and row instead of once per cell visit.
++            var columns = _mobileLightmapColumnDistance;
++            var rows = _mobileLightmapRowDistance;
++            for (var x = minX; x <= maxX; x++)
++            {
++                var dx = origin.X + (x + 0.5f) * cell - position.X;
++                columns[x] = dx * dx;
++            }
++
++            for (var y = minY; y <= maxY; y++)
++            {
++                var dy = origin.Y + (y + 0.5f) * cell - position.Y;
++                rows[y] = dy * dy;
++            }
++
++            if (!occlude)
++            {
++                for (var y = minY; y <= maxY; y++)
++                {
++                    var rowDistance = rows[y];
++                    // The +1 is the fake lighting height, as in light_shared.swsl.
++                    if (rowDistance + 1f >= radiusSquared)
++                        continue;
++
++                    var row = y * width;
++                    for (var x = minX; x <= maxX; x++)
++                    {
++                        var squared = columns[x] + rowDistance + 1f;
++                        if (squared >= radiusSquared)
++                            continue;
++
++                        var lutIndex = (int) (squared * invRadiusSquared * lastIndex);
++                        if (lutIndex > lastIndex)
++                            lutIndex = lastIndex;
++
++                        var value = falloffLut[lutIndex] * power;
++                        var baseIndex = (row + x) * 3;
++                        accum[baseIndex] += color.R * value;
++                        accum[baseIndex + 1] += color.G * value;
++                        accum[baseIndex + 2] += color.B * value;
++                    }
++                }
++
++                return;
++            }
++
++            var seen = _mobileLightmapSeen;
++            var solid = _mobileLightmapSolid;
++            var queue = _mobileLightmapQueue;
++
++            _mobileLightmapStamp++;
++            if (_mobileLightmapStamp == int.MaxValue)
++            {
++                Array.Clear(seen, 0, seen.Length);
++                _mobileLightmapStamp = 1;
++            }
++
++            var stamp = _mobileLightmapStamp;
++            var head = 0;
++            var tail = 0;
++            var startIndex = startY * width + startX;
++            seen[startIndex] = stamp;
++            queue[tail++] = startX;
++            queue[tail++] = startY;
++
++            // Every queued cell is lit once. Solid cells are lit like everything else but
++            // light does not pass through them; the light's own cell always spreads.
++            while (head < tail)
++            {
++                var x = queue[head++];
++                var y = queue[head++];
++                var rowDistance = rows[y];
++                var index = y * width + x;
++
++                var squared = columns[x] + rowDistance + 1f;
++                if (squared < radiusSquared)
++                {
++                    var lutIndex = (int) (squared * invRadiusSquared * lastIndex);
++                    if (lutIndex > lastIndex)
++                        lutIndex = lastIndex;
++
++                    var value = falloffLut[lutIndex] * power;
++                    var baseIndex = index * 3;
++                    accum[baseIndex] += color.R * value;
++                    accum[baseIndex + 1] += color.G * value;
++                    accum[baseIndex + 2] += color.B * value;
++                }
++
++                if (solid[index] && index != startIndex)
++                    continue;
++
++                if (x < maxX)
++                {
++                    var neighbour = index + 1;
++                    if (seen[neighbour] != stamp && !(columns[x + 1] + rowDistance + 1f >= radiusSquared))
++                    {
++                        seen[neighbour] = stamp;
++                        queue[tail++] = x + 1;
++                        queue[tail++] = y;
++                    }
++                }
++
++                if (x > minX)
++                {
++                    var neighbour = index - 1;
++                    if (seen[neighbour] != stamp && !(columns[x - 1] + rowDistance + 1f >= radiusSquared))
++                    {
++                        seen[neighbour] = stamp;
++                        queue[tail++] = x - 1;
++                        queue[tail++] = y;
++                    }
++                }
++
++                var columnDistance = columns[x];
++                if (y < maxY)
++                {
++                    var neighbour = index + width;
++                    if (seen[neighbour] != stamp && !(columnDistance + rows[y + 1] + 1f >= radiusSquared))
++                    {
++                        seen[neighbour] = stamp;
++                        queue[tail++] = x;
++                        queue[tail++] = y + 1;
++                    }
++                }
++
++                if (y > minY)
++                {
++                    var neighbour = index - width;
++                    if (seen[neighbour] != stamp && !(columnDistance + rows[y - 1] + 1f >= radiusSquared))
++                    {
++                        seen[neighbour] = stamp;
++                        queue[tail++] = x;
++                        queue[tail++] = y - 1;
++                    }
++                }
++            }
++        }
++        // mobile-lightmap-cpu-core: end
++    }
++}

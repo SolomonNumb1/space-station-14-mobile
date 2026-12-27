@@ -1540,6 +1540,14 @@ namespace Content.Android
                 var hasZip = !string.IsNullOrEmpty(mountZip) && File.Exists(mountZip);
 
                 var graphicsProfile = Intent?.GetStringExtra("graphics_profile") ?? "fast";
+                var lightMode = Intent?.GetStringExtra("lighting_mode") ?? "auto";
+                if (string.Equals(lightMode, "cpu", StringComparison.OrdinalIgnoreCase))
+                    System.Environment.SetEnvironmentVariable("SS14_MOBILE_LIGHTMAP", "1");
+                else if (string.Equals(lightMode, "gpu", StringComparison.OrdinalIgnoreCase))
+                    System.Environment.SetEnvironmentVariable("SS14_MOBILE_LIGHTMAP", "0");
+                else
+                    System.Environment.SetEnvironmentVariable("SS14_MOBILE_LIGHTMAP", null);
+
                 var balancedGfx = string.Equals(graphicsProfile, "balanced", StringComparison.OrdinalIgnoreCase);
 
                 var parallelCount = Math.Clamp(System.Environment.ProcessorCount / 2, 2, 4);
