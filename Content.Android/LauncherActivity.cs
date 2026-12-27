@@ -2922,6 +2922,34 @@ public sealed partial class LauncherActivity : Activity
         _sandboxFolderStatusText = folderHintTv;
         body.AddView(folderHintTv);
 
+        var sandboxPathTv = LauncherUiHelper.CreateBodyText(
+            this,
+            $"Server data folder: {LocalServerConfig.GetSandboxDir(filesDir)}",
+            10f,
+            LauncherTheme.SubText);
+        sandboxPathTv.SetPadding(0, dp(6), 0, dp(2));
+        body.AddView(sandboxPathTv);
+
+        if (PublicStorage.NeedsAllFilesAccessPrompt)
+        {
+            var accessBtn = LauncherUiHelper.CreateButton(
+                this,
+                $"Allow All Files Access ({PublicStorage.PublicRoot})",
+                LauncherTheme.ControlMid,
+                LauncherTheme.Foreground,
+                null,
+                11f,
+                false,
+                32,
+                3f);
+            accessBtn.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, dp(32))
+            {
+                BottomMargin = dp(4)
+            };
+            accessBtn.Click += (_, _) => PublicStorage.RequestAllFilesAccess(this);
+            body.AddView(accessBtn);
+        }
+
         LocalServerConfig ReadUiConfig()
         {
             if (int.TryParse(portInput.Text?.Trim(), out var parsedPort) && parsedPort is >= 1024 and <= 65535)

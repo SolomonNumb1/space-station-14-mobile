@@ -70,7 +70,7 @@ internal sealed class LocalServerConfig
         editor.Commit();
     }
 
-    public static string GetSandboxDir(string filesDir) => Path.Combine(filesDir, "sandbox");
+    public static string GetSandboxDir(string filesDir) => PublicStorage.GetSandboxDir(filesDir);
     public static string GetConsoleLogPath(string filesDir) => Path.Combine(GetSandboxDir(filesDir), "server-console.log");
     public static string GetServerStatePath(string filesDir) => Path.Combine(GetSandboxDir(filesDir), "server.state");
     public static string GetCustomServerImportDir(string filesDir) => Path.Combine(filesDir, "custom_server");

@@ -40,35 +40,53 @@ public static class CrashReporter
         }
     }
 
-    public static string FilesDir
-    {
-        get
-        {
-            try
-            {
-                var dir = global::Android.App.Application.Context.GetExternalFilesDir(null)?.AbsolutePath;
-                if (!string.IsNullOrEmpty(dir))
-                    return dir!;
-            }
-            catch { }
-            return InternalFilesDir;
-        }
-    }
+    public static string FilesDir => PublicStorage.GetAccessibleRoot(global::Android.App.Application.Context);
 
     public static string CrashPath => Path.Combine(FilesDir, CrashFileName);
     public static string GameLogPath => Path.Combine(FilesDir, GameLogFileName);
     private static string SeenMarkerPath => Path.Combine(FilesDir, SeenMarkerFileName);
 
+    private static string[] GetSearchDirs(bool preferInternal)
+    {
+        var list = new System.Collections.Generic.List<string>(3);
+        void AddUnique(string? dir)
+        {
+            if (string.IsNullOrEmpty(dir))
+                return;
+            foreach (var existing in list)
+            {
+                if (string.Equals(existing, dir, StringComparison.Ordinal))
+                    return;
+            }
+            list.Add(dir);
+        }
+
+        if (preferInternal)
+        {
+            AddUnique(InternalFilesDir);
+            AddUnique(FilesDir);
+            AddUnique(PublicStorage.GetExternalAppFilesDir(global::Android.App.Application.Context));
+        }
+        else
+        {
+            AddUnique(FilesDir);
+            AddUnique(PublicStorage.GetExternalAppFilesDir(global::Android.App.Application.Context));
+            AddUnique(InternalFilesDir);
+        }
+
+        return list.ToArray();
+    }
+
     private static string ResolveReadableGameLogPath()
     {
         try
         {
-            if (File.Exists(GameLogPath) && new FileInfo(GameLogPath).Length > 0)
-                return GameLogPath;
-            var internalLog = Path.Combine(InternalFilesDir, GameLogFileName);
-            if (!string.Equals(internalLog, GameLogPath, StringComparison.Ordinal) &&
-                File.Exists(internalLog) && new FileInfo(internalLog).Length > 0)
-                return internalLog;
+            foreach (var dir in GetSearchDirs(preferInternal: false))
+            {
+                var candidate = Path.Combine(dir, GameLogFileName);
+                if (File.Exists(candidate) && new FileInfo(candidate).Length > 0)
+                    return candidate;
+            }
         }
         catch { }
         return GameLogPath;
@@ -78,13 +96,12 @@ public static class CrashReporter
     {
         try
         {
-            var internalPath = Path.Combine(InternalFilesDir, fileName);
-            if (File.Exists(internalPath))
-                return internalPath;
-            var externalPath = Path.Combine(FilesDir, fileName);
-            if (!string.Equals(externalPath, internalPath, StringComparison.Ordinal) &&
-                File.Exists(externalPath))
-                return externalPath;
+            foreach (var dir in GetSearchDirs(preferInternal: true))
+            {
+                var candidate = Path.Combine(dir, fileName);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
         }
         catch { }
         return null;
@@ -319,11 +336,7 @@ public static class CrashReporter
         {
             // Manual recursion: Directory.GetFiles(AllDirectories) aborts on
             // the first inaccessible directory; skip failures per-directory.
-            var internalDir = InternalFilesDir;
-            var externalDir = FilesDir;
-            var roots = string.Equals(internalDir, externalDir, StringComparison.Ordinal)
-                ? new[] { internalDir }
-                : new[] { internalDir, externalDir };
+            var roots = GetSearchDirs(preferInternal: true);
             foreach (var root in roots)
             {
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
