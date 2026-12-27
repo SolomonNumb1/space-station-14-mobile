@@ -236,6 +236,20 @@ public static class MobileControlsLayoutCodec
         return state;
     }
 
+    private static Vector2 ResolveSavedCoord(float x, float y, Vector2 viewport)
+    {
+        if (x is >= 0f and <= 1f && y is >= 0f and <= 1f)
+            return new Vector2(x * viewport.X, y * viewport.Y);
+        return new Vector2(x, y);
+    }
+
+    private static string FormatNormalizedCoord(float x, float y, Vector2 viewport)
+    {
+        var nx = viewport.X > 1f ? Math.Clamp(x / viewport.X, 0f, 1f) : 0f;
+        var ny = viewport.Y > 1f ? Math.Clamp(y / viewport.Y, 0f, 1f) : 0f;
+        return $"{nx.ToString("F4", CultureInfo.InvariantCulture)},{ny.ToString("F4", CultureInfo.InvariantCulture)}";
+    }
+
     public static void ApplySerializedToState(MobileLayoutState state, string layout)
     {
         var entries = layout.Split(';', StringSplitOptions.RemoveEmptyEntries);
@@ -251,9 +265,10 @@ public static class MobileControlsLayoutCodec
                     float.TryParse(coords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var sx) &&
                     float.TryParse(coords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var sy))
                 {
+                    var resolved = ResolveSavedCoord(sx, sy, state.ViewportSize);
                     state.StickCustomPosition = new Vector2(
-                        Math.Clamp(sx, 0f, Math.Max(0f, state.ViewportSize.X - state.StickDiameter)),
-                        Math.Clamp(sy, 0f, Math.Max(0f, state.ViewportSize.Y - state.StickDiameter)));
+                        Math.Clamp(resolved.X, 0f, Math.Max(0f, state.ViewportSize.X - state.StickDiameter)),
+                        Math.Clamp(resolved.Y, 0f, Math.Max(0f, state.ViewportSize.Y - state.StickDiameter)));
                 }
                 continue;
             }
@@ -274,8 +289,14 @@ public static class MobileControlsLayoutCodec
                 var key = parts[3];
                 var coords = parts[4].Split(',');
                 float cx = state.ViewportSize.X * 0.5f, cy = state.ViewportSize.Y * 0.5f, cSize = 50f * state.ControlsScale;
-                if (coords.Length == 2 && float.TryParse(coords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var px)) cx = px;
-                if (coords.Length == 2 && float.TryParse(coords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var py)) cy = py;
+                if (coords.Length == 2 &&
+                    float.TryParse(coords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var px) &&
+                    float.TryParse(coords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var py))
+                {
+                    var resolved = ResolveSavedCoord(px, py, state.ViewportSize);
+                    cx = resolved.X;
+                    cy = resolved.Y;
+                }
                 float ps = 0f;
                 var hasSize = parts.Length >= 6 && float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out ps);
                 if (hasSize) cSize = ps;
@@ -325,8 +346,9 @@ public static class MobileControlsLayoutCodec
                         float.TryParse(coords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var px) &&
                         float.TryParse(coords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var py))
                     {
-                        existing.X = px;
-                        existing.Y = py;
+                        var resolved = ResolveSavedCoord(px, py, state.ViewportSize);
+                        existing.X = resolved.X;
+                        existing.Y = resolved.Y;
                         existing.HasCustomPosition = true;
                     }
                     if (parts.Length >= 6 && float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var ps))
@@ -347,8 +369,9 @@ public static class MobileControlsLayoutCodec
                     float.TryParse(bCoords[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var px) &&
                     float.TryParse(bCoords[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var py))
                 {
-                    bExisting.X = px;
-                    bExisting.Y = py;
+                    var resolved = ResolveSavedCoord(px, py, state.ViewportSize);
+                    bExisting.X = resolved.X;
+                    bExisting.Y = resolved.Y;
                     bExisting.HasCustomPosition = true;
                 }
                 if (parts.Length >= 3 && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var ps))
@@ -366,7 +389,7 @@ public static class MobileControlsLayoutCodec
         if (state.StickCustomPosition.HasValue)
         {
             var sp = state.StickCustomPosition.Value;
-            parts.Add($"stick:{sp.X.ToString("F1", CultureInfo.InvariantCulture)},{sp.Y.ToString("F1", CultureInfo.InvariantCulture)}");
+            parts.Add($"stick:{FormatNormalizedCoord(sp.X, sp.Y, state.ViewportSize)}");
         }
 
         foreach (var b in state.Buttons)
@@ -383,11 +406,11 @@ public static class MobileControlsLayoutCodec
                 : "";
             if (b.IsCustom)
             {
-                parts.Add($"custom:{b.Id}:{b.Label}:{b.Key}:{b.X.ToString("F1", CultureInfo.InvariantCulture)},{b.Y.ToString("F1", CultureInfo.InvariantCulture)}{sizeSuffix}");
+                parts.Add($"custom:{b.Id}:{b.Label}:{b.Key}:{FormatNormalizedCoord(b.X, b.Y, state.ViewportSize)}{sizeSuffix}");
             }
             else
             {
-                parts.Add($"btn:{b.Id}:{b.Label}:{b.Key}:{b.X.ToString("F1", CultureInfo.InvariantCulture)},{b.Y.ToString("F1", CultureInfo.InvariantCulture)}{sizeSuffix}");
+                parts.Add($"btn:{b.Id}:{b.Label}:{b.Key}:{FormatNormalizedCoord(b.X, b.Y, state.ViewportSize)}{sizeSuffix}");
             }
         }
 

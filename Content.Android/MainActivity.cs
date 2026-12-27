@@ -882,6 +882,8 @@ namespace Content.Android
             InstallOpenALMicHook();
             UpdateHardwareKeyboardState();
             ApplyImmersiveMode();
+            ApplyDisplayResolution();
+            MSurface?.Post(ApplyDisplayResolution);
         }
 
         private const int RequestCodeRecordAudio = 1002;
@@ -1150,13 +1152,28 @@ namespace Content.Android
                 if (holder == null) return;
 
                 var res = Intent?.GetStringExtra("display_resolution") ?? "native";
-                if (res == _appliedSurfaceResolution) return;
 
-                var metrics = Resources?.DisplayMetrics;
-                if (metrics == null) return;
+                int screenW;
+                int screenH;
+                if (MSurface != null && MSurface.Width > 0 && MSurface.Height > 0)
+                {
+                    screenW = Math.Max(MSurface.Width, MSurface.Height);
+                    screenH = Math.Min(MSurface.Width, MSurface.Height);
+                }
+                else if (Build.VERSION.SdkInt >= BuildVersionCodes.R && WindowManager?.CurrentWindowMetrics?.Bounds is { } bounds &&
+                         bounds.Width() > 0 && bounds.Height() > 0)
+                {
+                    screenW = Math.Max(bounds.Width(), bounds.Height());
+                    screenH = Math.Min(bounds.Width(), bounds.Height());
+                }
+                else
+                {
+                    var metrics = Resources?.DisplayMetrics;
+                    if (metrics == null) return;
+                    screenW = Math.Max(metrics.WidthPixels, metrics.HeightPixels);
+                    screenH = Math.Min(metrics.WidthPixels, metrics.HeightPixels);
+                }
 
-                var screenW = Math.Max(metrics.WidthPixels, metrics.HeightPixels);
-                var screenH = Math.Min(metrics.WidthPixels, metrics.HeightPixels);
                 if (screenH <= 0) return;
                 var aspect = (float)screenW / screenH;
 
@@ -1168,18 +1185,21 @@ namespace Content.Android
                     _ => screenH
                 };
 
+                var key = $"{res}:{screenW}x{screenH}";
+                if (key == _appliedSurfaceResolution) return;
+
                 if (targetH < screenH)
                 {
                     int targetW = (int)Math.Round(targetH * aspect);
                     global::Android.Util.Log.Info("SS14Launch", $"[Resolution] Setting Surface size to {targetW}x{targetH} (native is {screenW}x{screenH})");
                     holder.SetFixedSize(targetW, targetH);
                 }
-                else if (_appliedSurfaceResolution != null && _appliedSurfaceResolution != "native")
+                else if (_appliedSurfaceResolution != null && !_appliedSurfaceResolution.StartsWith("native:", StringComparison.Ordinal))
                 {
                     holder.SetSizeFromLayout();
                 }
 
-                _appliedSurfaceResolution = res;
+                _appliedSurfaceResolution = key;
             }
             catch (Exception ex)
             {
@@ -1212,6 +1232,7 @@ namespace Content.Android
             ApplyImmersiveMode();
             EnsureSurfaceFocus();
             ApplyDisplayResolution();
+            MSurface?.Post(ApplyDisplayResolution);
         }
 
         public override void OnWindowFocusChanged(bool hasFocus)
@@ -1240,6 +1261,7 @@ namespace Content.Android
                 ApplyImmersiveMode();
                 EnsureSurfaceFocus();
                 ApplyDisplayResolution();
+                MSurface?.Post(ApplyDisplayResolution);
             }
         }
 
