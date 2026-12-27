@@ -25,17 +25,10 @@ public static class CrashReporter
     private const int MaxReportChars = 60_000;
     private const int MaxLogTailChars = 20_000;
 
-    public static string FilesDir
+    public static string InternalFilesDir
     {
         get
         {
-            try
-            {
-                var dir = global::Android.App.Application.Context.GetExternalFilesDir(null)?.AbsolutePath;
-                if (!string.IsNullOrEmpty(dir))
-                    return dir!;
-            }
-            catch { }
             try
             {
                 var dir = global::Android.App.Application.Context.FilesDir?.AbsolutePath;
@@ -47,9 +40,55 @@ public static class CrashReporter
         }
     }
 
+    public static string FilesDir
+    {
+        get
+        {
+            try
+            {
+                var dir = global::Android.App.Application.Context.GetExternalFilesDir(null)?.AbsolutePath;
+                if (!string.IsNullOrEmpty(dir))
+                    return dir!;
+            }
+            catch { }
+            return InternalFilesDir;
+        }
+    }
+
     public static string CrashPath => Path.Combine(FilesDir, CrashFileName);
     public static string GameLogPath => Path.Combine(FilesDir, GameLogFileName);
     private static string SeenMarkerPath => Path.Combine(FilesDir, SeenMarkerFileName);
+
+    private static string ResolveReadableGameLogPath()
+    {
+        try
+        {
+            if (File.Exists(GameLogPath) && new FileInfo(GameLogPath).Length > 0)
+                return GameLogPath;
+            var internalLog = Path.Combine(InternalFilesDir, GameLogFileName);
+            if (!string.Equals(internalLog, GameLogPath, StringComparison.Ordinal) &&
+                File.Exists(internalLog) && new FileInfo(internalLog).Length > 0)
+                return internalLog;
+        }
+        catch { }
+        return GameLogPath;
+    }
+
+    private static string? ResolveReadableFile(string fileName)
+    {
+        try
+        {
+            var internalPath = Path.Combine(InternalFilesDir, fileName);
+            if (File.Exists(internalPath))
+                return internalPath;
+            var externalPath = Path.Combine(FilesDir, fileName);
+            if (!string.Equals(externalPath, internalPath, StringComparison.Ordinal) &&
+                File.Exists(externalPath))
+                return externalPath;
+        }
+        catch { }
+        return null;
+    }
 
     public static string GetDeviceSummary()
     {
@@ -241,7 +280,7 @@ public static class CrashReporter
         sb.AppendLine(TailText(CrashPath, MaxReportChars - MaxLogTailChars - 2000));
         sb.AppendLine();
         sb.AppendLine("=== game.log (tail) ===");
-        sb.AppendLine(TailText(GameLogPath, MaxLogTailChars));
+        sb.AppendLine(TailText(ResolveReadableGameLogPath(), MaxLogTailChars));
         sb.AppendLine();
         sb.AppendLine("=== client config (mobile/display/interface/input) ===");
         var cfgSection = GetMobileConfigSection();
@@ -262,7 +301,8 @@ public static class CrashReporter
         try
         {
             var crashSize = File.Exists(CrashPath) ? new FileInfo(CrashPath).Length : 0;
-            var logSize = File.Exists(GameLogPath) ? new FileInfo(GameLogPath).Length : 0;
+            var logPath = ResolveReadableGameLogPath();
+            var logSize = File.Exists(logPath) ? new FileInfo(logPath).Length : 0;
             if (crashSize == 0 && logSize == 0)
                 return "No crash report or game log found yet.";
             return $"crash.txt: {FormatBytes(crashSize)}   game.log: {FormatBytes(logSize)}";
@@ -279,19 +319,29 @@ public static class CrashReporter
         {
             // Manual recursion: Directory.GetFiles(AllDirectories) aborts on
             // the first inaccessible directory; skip failures per-directory.
-            var stack = new Stack<string>();
-            stack.Push(FilesDir);
-            while (stack.Count > 0)
+            var internalDir = InternalFilesDir;
+            var externalDir = FilesDir;
+            var roots = string.Equals(internalDir, externalDir, StringComparison.Ordinal)
+                ? new[] { internalDir }
+                : new[] { internalDir, externalDir };
+            foreach (var root in roots)
             {
-                var dir = stack.Pop();
-                string[] subDirs = [];
-                string[] files = [];
-                try { subDirs = Directory.GetDirectories(dir); } catch { continue; }
-                try { files = Directory.GetFiles(dir, "client_config.toml"); } catch { }
-                if (files.Length > 0)
-                    return files[0];
-                foreach (var sub in subDirs)
-                    stack.Push(sub);
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                    continue;
+                var stack = new Stack<string>();
+                stack.Push(root);
+                while (stack.Count > 0)
+                {
+                    var dir = stack.Pop();
+                    string[] subDirs = [];
+                    string[] files = [];
+                    try { subDirs = Directory.GetDirectories(dir); } catch { continue; }
+                    try { files = Directory.GetFiles(dir, "client_config.toml"); } catch { }
+                    if (files.Length > 0)
+                        return files[0];
+                    foreach (var sub in subDirs)
+                        stack.Push(sub);
+                }
             }
         }
         catch { }
@@ -364,13 +414,13 @@ public static class CrashReporter
         try
         {
             var sb = new StringBuilder();
-            var path = Path.Combine(FilesDir, "mobile-controls-debug.txt");
-            if (!File.Exists(path))
+            var path = ResolveReadableFile("mobile-controls-debug.txt");
+            if (path == null)
                 sb.AppendLine("(mobile-controls-debug.txt not found - overlay never wrote it)");
             else
                 sb.AppendLine(File.ReadAllText(path));
-            var arrange = Path.Combine(FilesDir, "mobile-arrange-debug.txt");
-            if (!File.Exists(arrange))
+            var arrange = ResolveReadableFile("mobile-arrange-debug.txt");
+            if (arrange == null)
                 sb.AppendLine("(mobile-arrange-debug.txt not found - overlay never arranged)");
             else
                 sb.AppendLine(File.ReadAllText(arrange));

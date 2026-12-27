@@ -1296,6 +1296,9 @@ namespace Content.Android
                 StreamWriter? bootWriter = null;
                 try
                 {
+                    var logDir = Path.GetDirectoryName(_filePath!);
+                    if (!string.IsNullOrEmpty(logDir))
+                        Directory.CreateDirectory(logDir);
                     writer = new StreamWriter(File.Open(_filePath!, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), System.Text.Encoding.UTF8, 8192);
                     if (!string.IsNullOrEmpty(_bootFilePath))
                     {
@@ -1415,7 +1418,9 @@ namespace Content.Android
                 var filesDir = FilesDir!.AbsolutePath;
                 try
                 {
-                    var logWriter = new AndroidLogcatWriter("SS14_LOG", Path.Combine(filesDir, "game.log"));
+                    var logDir = CrashReporter.FilesDir;
+                    Directory.CreateDirectory(logDir);
+                    var logWriter = new AndroidLogcatWriter("SS14_LOG", Path.Combine(logDir, "game.log"));
                     Console.SetOut(logWriter);
                     Console.SetError(logWriter);
                     global::Android.Util.Log.Info("SS14_LOG", "=== Console redirected to AndroidLogcatWriter ===");
