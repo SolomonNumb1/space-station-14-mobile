@@ -2274,24 +2274,15 @@ public sealed partial class LauncherActivity : Activity
             var expectedHash = ContentCacheManager.GetBuildCacheKey(build.ManifestHash) ?? ContentCacheManager.GetBuildCacheKey(build.Hash);
             if (!string.IsNullOrEmpty(expectedHash))
             {
-                var cachedDir = Path.Combine(cacheDir, expectedHash);
-                if (Directory.Exists(cachedDir) && File.Exists(Path.Combine(cachedDir, AczClient.DirectoryReadyMarker)))
+                var cachedZip = Path.Combine(cacheDir, $"{expectedHash}.zip");
+                if (File.Exists(cachedZip) && new FileInfo(cachedZip).Length > 0)
                 {
-                    global::Android.Util.Log.Info("SS14Launcher", $"Found cached content dir: {cachedDir}");
-                    targetZip = cachedDir;
-                }
-                else
-                {
-                    var cachedZip = Path.Combine(cacheDir, $"{expectedHash}.zip");
-                    if (File.Exists(cachedZip) && new FileInfo(cachedZip).Length > 0)
-                    {
-                        global::Android.Util.Log.Info("SS14Launcher", $"Found cached content zip: {cachedZip}");
-                        targetZip = cachedZip;
-                    }
+                    global::Android.Util.Log.Info("SS14Launcher", $"Found cached content zip: {cachedZip}");
+                    targetZip = cachedZip;
                 }
             }
 
-            if (targetZip != null && (Directory.Exists(targetZip) || File.Exists(targetZip)))
+            if (targetZip != null && File.Exists(targetZip))
             {
                 ContentCacheManager.PurgeOldBuildForServer(this, _storage, serverAddress, connectAddress, targetZip);
                 Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
@@ -2509,11 +2500,7 @@ public sealed partial class LauncherActivity : Activity
         var intent = new Intent(this, typeof(MainActivity));
         intent.AddFlags(ActivityFlags.ClearTop | ActivityFlags.SingleTop);
         intent.PutExtra("force_fallback_engine", forceFallback);
-        if (targetZip != null && Directory.Exists(targetZip))
-        {
-            intent.PutExtra("mount_dir", targetZip);
-        }
-        else if (targetZip != null && File.Exists(targetZip))
+        if (targetZip != null && File.Exists(targetZip))
         {
             intent.PutExtra("mount_zip", targetZip);
         }
@@ -2553,7 +2540,7 @@ public sealed partial class LauncherActivity : Activity
             global::Android.Util.Log.Warn("SS14Launcher", $"Pre-resolve DNS failed for {realConnectAddr}: {ex.Message}");
         }
 
-        global::Android.Util.Log.Info("SS14Launcher", $"Launching MainActivity: connect_addr={realConnectAddr}, ss14_addr={ss14Address}, mount_target={targetZip}");
+        global::Android.Util.Log.Info("SS14Launcher", $"Launching MainActivity: connect_addr={realConnectAddr}, ss14_addr={ss14Address}, mount_zip={targetZip}");
 
         intent.PutExtra("connect_addr", realConnectAddr);
         intent.PutExtra("ss14_addr", ss14Address);
